@@ -9,12 +9,13 @@ project's architecture, conventions, and constraints.
 
 isthisvalid.com is a free, no-signup, multi-tool verification hub:
 
-| Tool        | Route          | API Route                | Status           |
-| ----------- | -------------- | ------------------------ | ---------------- |
-| Email check | `/check/email` | `POST /api/validate`     | Production       |
-| URL check   | `/check/url`   | `POST /api/validate-url` | Production       |
-| Text/SMS    | `/check/text`  | `POST /api/debunk/text`  | Production       |
-| Image       | `/check/image` | —                        | Stub/coming soon |
+| Tool        | Route              | API Route                    | Status           |
+| ----------- | ------------------ | ---------------------------- | ---------------- |
+| Email check | `/check/email`     | `POST /api/validate`         | Production       |
+| URL check   | `/check/url`       | `POST /api/validate-url`     | Production       |
+| Text/SMS    | `/check/text`      | `POST /api/debunk/text`      | Production       |
+| Recruiter   | `/check/recruiter` | `POST /api/debunk/recruiter` | Production       |
+| Image       | `/check/image`     | —                            | Stub/coming soon |
 
 Business model: Google AdSense + contextual affiliate links (ZeroBounce, NordVPN).
 Hosted on Vercel. Zero user accounts, zero persistent PII.
@@ -63,7 +64,7 @@ result — it creates orphan formatting diffs.
 | @upstash/ratelimit | 2.0.8     | Serverless rate limiting (sliding + fixed window)   |
 | @upstash/redis     | 1.36.2    | Redis client (REST-based, works in Edge/serverless) |
 | @anthropic-ai/sdk  | 0.78.0    | Anthropic Claude API wrapper                        |
-| Jest + ts-jest     | 30.x      | Unit testing (333 tests, all pass)                  |
+| Jest + ts-jest     | 30.x      | Unit testing (698 tests, all pass)                  |
 | Prettier + husky   | 3.x / 9.x | Code formatting enforced via pre-commit hook        |
 
 ---

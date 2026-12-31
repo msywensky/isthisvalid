@@ -1,6 +1,6 @@
 # IsThisValid.com
 
-A free, no-signup verification hub for checking emails, scanning URLs for threats, detecting scam text messages using AI, validating phone numbers, detecting AI-generated images, and scanning QR codes before you trust them.
+A free, no-signup verification hub for checking emails, scanning URLs for threats, detecting scam text messages using AI, validating phone numbers, detecting AI-generated images, scanning QR codes before you trust them, and checking recruiter messages before you reply.
 
 Not sure which of those you need? Paste it into **Smart Check** and it works that out for you.
 
@@ -72,6 +72,17 @@ Not sure which of those you need? Paste it into **Smart Check** and it works tha
 - Model name shown in result badge (e.g. "Claude Haiku 5.5 · AI Analysis")
 
 **Result:** Classification (scam/smishing/spam/suspicious/legit) with confidence score and flagged red flags
+
+### 💼 Recruiter Checker
+
+- Checks who sent a recruiter's email: free, disposable, lookalike or newly registered domains, and domains with no mail server
+- Claude looks for risk signals in the message, such as fees, ID or bank requests, unpaid work before a call, or chat-only interviews
+- Claude only reports signals; fixed points in code set the caution level and next steps
+- Describes the message, never the person who sent it
+- Nothing submitted is stored, cached or logged, and only the sender's domain (not the address) goes to Claude
+- Shares the text tool's daily cap (20/day per IP)
+
+**Result:** Low, moderate or high caution, the signals found with quotes, and what to do next
 
 ### 📞 Phone Number Validator
 
@@ -188,7 +199,7 @@ npm run test -- --watch   # Watch mode
 npm run test -- --coverage  # With coverage report
 ```
 
-**Current:** 632/632 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 50 text debunker + 46 image debunker + 27 image route + 35 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client)
+**Current:** 698/698 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 50 text debunker + 46 image debunker + 39 recruiter-check + 27 image route + 22 recruiter route + 36 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
 
 ### Production Build
 
@@ -217,7 +228,7 @@ apps/mobile/                # Expo Router app (@isthisvalid/mobile) — calls th
 
 src/
 ├── app/                    # Next.js App Router pages
-│   ├── check/              # Tool pages (any/email/url/text/phone/image/qr)
+│   ├── check/              # Tool pages (any/email/url/text/phone/image/qr/recruiter)
 │   ├── api/                # API routes (validation endpoints)
 │   ├── share/              # Web Share Target receiver + handoff page
 │   ├── privacy/            # Legal pages
@@ -229,6 +240,7 @@ src/
 │   ├── TextResultCard.tsx  # Text debunker result display
 │   ├── PhoneResultCard.tsx # Phone validator result display
 │   ├── ImageResultCard.tsx # Image authenticity result display
+│   ├── RecruiterResultCard.tsx # Recruiter check result display
 │   ├── QrContentCard.tsx   # Non-URL QR content display (tel/email/wifi/text)
 │   ├── SmartInput.tsx      # Homepage "paste anything" box
 │   └── ...
@@ -243,12 +255,14 @@ src/
 │   ├── smart-input-handoff.ts # Read-once sessionStorage handoff (never a query string)
 │   ├── llm-client.ts       # Anthropic API wrapper
 │   ├── llm-untrusted.ts    # Wraps untrusted text for prompts (tag stripping)
+│   ├── domain-lookup.ts    # MX and domain age lookups
 │   ├── rate-limit.ts       # Upstash rate limiting
 │   ├── affiliate-links.ts  # Affiliate partner URLs (shim)
 │   └── email-validator.ts, url-validator.ts, phone-validator.ts, text-debunker.ts,
-│       image-debunker.ts, input-router.ts, qr-content.ts, result-card-variant.ts # shims
+│       image-debunker.ts, recruiter-check.ts, input-router.ts, qr-content.ts,
+│       result-card-variant.ts # shims
 ├── hooks/                  # useQrScanner, useSmartCheck
-└── __tests__/              # Jest unit tests (563)
+└── __tests__/              # Jest unit tests (698)
 
 public/
 ├── manifest.json           # PWA manifest (text-only share target)
@@ -339,6 +353,7 @@ The fallback values in `src/lib/affiliate-links.ts` contain PLACEHOLDER values t
 - **No data retention for URLs/text inputs** — URL and text inputs are never stored after the check is complete
 - **Email SMTP cache** — a SHA-256 hash of submitted email addresses may be stored in Redis for up to 7 days to avoid redundant paid API calls; the hash is one-way and cannot be used to reconstruct the original address
 - **Phone carrier cache** — a SHA-256 hash of the E.164-normalised phone number may be stored in Redis for up to 30 days to conserve carrier API quota; the hash cannot be used to reconstruct the original number
+- **Recruiter messages never stored** — the address, company, message and result are not cached or logged
 - **Image bytes never stored** — only a SHA-256 hash of the uploaded image is cached in Redis for up to 24 hours to avoid redundant SightEngine calls
 
 ---

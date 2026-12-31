@@ -163,6 +163,7 @@ npm run generate-og    # Regenerate OG image (scripts/generate-og.mjs)
 /check/text            → check/text/page.tsx      Text tool (SSG shell, CSR form)
 /check/phone           → check/phone/page.tsx     Phone tool (SSG shell, CSR form)
 /check/image           → check/image/page.tsx     Image tool (SSG shell, CSR form → /api/debunk/image)
+/check/recruiter       → check/recruiter/page.tsx Recruiter tool (SSG shell, CSR form)
 /about                 → about/page.tsx           (SSG)
 /privacy               → privacy/page.tsx         (SSG)
 /terms                 → terms/page.tsx           (SSG)
@@ -170,6 +171,7 @@ npm run generate-og    # Regenerate OG image (scripts/generate-og.mjs)
 /api/validate-url      → POST — URL validation pipeline
 /api/validate-phone    → POST — phone validation pipeline (Node.js runtime)
 /api/debunk/text       → POST — text/SMS scam analysis
+/api/debunk/recruiter  → POST — recruiter message check (Claude, never cached or logged)
 /api/debunk/image      → POST — image authenticity check (SightEngine, cached)
 /sitemap.xml           → sitemap.ts               (SSG)
 /robots.txt            → robots.ts                (SSG)
@@ -420,7 +422,7 @@ resolves=true                  → score +5
 
 **Excessive hyphens:** Three or more hyphens in a single label (e.g. `secure-paypal-login-verify.com`) is a strong indicator of a crafted phishing domain. Deducts 8 points; does not hard-cap.
 
-**RDAP domain age:** `checkDomainAge` queries `rdap.org` (free, no API key) for the domain's `registration` event date. Domains <30 days old get score capped at ≤70 and `safe=false`. RDAP and the HEAD request run in parallel via `Promise.all` to avoid adding latency. If RDAP times out or returns no data, the result is `null` — no penalty applied.
+**RDAP domain age:** `checkDomainAge` queries `rdap.org` (free, no API key) for the domain's `registration` event date. Domains <30 days old get score capped at ≤70 and `safe=false`. RDAP and the HEAD request run in parallel via `Promise.all` to avoid adding latency. If RDAP times out or returns no data, the result is `null` — no penalty applied. The helper lives in `src/lib/domain-lookup.ts` (shared with the recruiter route) and must send its own `User-Agent`, because rdap.org answers 403 to Node's default one. It also limits each client to 10 requests per 10 seconds (429).
 
 **Redirect chain analysis:** `checkResolves` now follows up to 5 redirect hops using `redirect: "manual"` + iterative fetches. If the final URL is on a different domain than the submitted URL, `validateUrlLocal` is run on the destination and the worst-case flags and score are merged via `applyRedirectResult`. This closes the shortener blindspot — a `bit.ly` to phishing page chain is now evaluated end-to-end.
 
@@ -596,14 +598,14 @@ Re-stamping `input` on a cache hit is critical — without it, the UI echoes the
 
 **Limiters:**
 
-| Limiter             | Algorithm      | Limit         | Used by                                                                         |
-| ------------------- | -------------- | ------------- | ------------------------------------------------------------------------------- |
-| `_limiter`          | Sliding window | 20 req/min/IP | `/api/validate`, `/api/validate-url`, `/api/validate-phone`, `/api/debunk/text` |
-| `_dailyTextLimiter` | Fixed window   | 20 req/day/IP | `/api/debunk/text` only                                                         |
+| Limiter             | Algorithm      | Limit         | Used by                                                                                                                       |
+| ------------------- | -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `_limiter`          | Sliding window | 20 req/min/IP | `/api/validate`, `/api/validate-url`, `/api/validate-phone`, `/api/debunk/text`, `/api/debunk/recruiter`, `/api/debunk/image` |
+| `_dailyTextLimiter` | Fixed window   | 20 req/day/IP | `/api/debunk/text`, `/api/debunk/recruiter`                                                                                   |
 
 **Key prefixes:** `itv:rl:{ip}` for per-minute; `itv:daily:text:{ip}` for per-day.
 
-**Shared key space:** The per-minute limiter is shared across all four API tools. 20 requests/minute covers combined tool usage per IP — intentional to simplify management.
+**Shared key space:** The per-minute limiter is shared across all API tools. 20 requests/minute covers combined tool usage per IP — intentional to simplify management.
 
 ---
 
@@ -767,18 +769,19 @@ All tests live in `__tests__/` and are pure unit tests — no network, no Redis,
 
 All logging uses `console.log` / `console.warn` / `console.error` — visible in Vercel function logs.
 
-| Log line                                          | Meaning                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------- |
-| `[validate] Cache hit for {domain}`               | SMTP Redis cache served the result                          |
-| `[validate] Using {provider.name} provider`       | Which SMTP provider was invoked                             |
-| `[validate] {provider.name} error: ...`           | SMTP API call failed; fell back to MX result                |
-| `[validate-url] Safe Browsing API error: ...`     | GSB call failed; result capped at ≤75                       |
-| `[debunk/text] Cache read failed: ...`            | Redis error on text cache GET; non-fatal                    |
-| `[smtp-cache] get/set error: ...`                 | Redis error on SMTP cache; non-fatal                        |
-| `[validate-phone] Cache hit for {e164}`           | Phone carrier Redis cache served the result                 |
-| `[validate-phone] Using {provider.name} provider` | Which carrier provider was invoked                          |
-| `[validate-phone] carrier lookup error: ...`      | Carrier API call failed; result returned without enrichment |
-| `[phone-cache] get/set error: ...`                | Redis error on phone cache; non-fatal                       |
+| Log line                                          | Meaning                                                                          |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `[validate] Cache hit for {domain}`               | SMTP Redis cache served the result                                               |
+| `[validate] Using {provider.name} provider`       | Which SMTP provider was invoked                                                  |
+| `[validate] {provider.name} error: ...`           | SMTP API call failed; fell back to MX result                                     |
+| `[validate-url] Safe Browsing API error: ...`     | GSB call failed; result capped at ≤75                                            |
+| `[debunk/text] Cache read failed: ...`            | Redis error on text cache GET; non-fatal                                         |
+| `[debunk/recruiter] ...`                          | Claude call failed or replied in the wrong format; never includes submitted text |
+| `[smtp-cache] get/set error: ...`                 | Redis error on SMTP cache; non-fatal                                             |
+| `[validate-phone] Cache hit for {e164}`           | Phone carrier Redis cache served the result                                      |
+| `[validate-phone] Using {provider.name} provider` | Which carrier provider was invoked                                               |
+| `[validate-phone] carrier lookup error: ...`      | Carrier API call failed; result returned without enrichment                      |
+| `[phone-cache] get/set error: ...`                | Redis error on phone cache; non-fatal                                            |
 
 **Monitoring to set up:**
 

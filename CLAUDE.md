@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project: IsThisValid.com
 
-A free, no-signup verification hub for email validation, URL safety checking, SMS/text scam detection (AI-powered), and phone number validation. Hosted on Vercel; serverless architecture with graceful degradation when external APIs are unavailable.
+A free, no-signup verification hub for email validation, URL safety checking, SMS/text scam detection (AI-powered), recruiter message checks (AI-powered), and phone number validation. Hosted on Vercel; serverless architecture with graceful degradation when external APIs are unavailable.
 
 **Key constraint:** Main branch is production. All changes require a feature branch + PR approval before merging.
 
@@ -17,7 +17,7 @@ A free, no-signup verification hub for email validation, URL safety checking, SM
 ```bash
 npm run dev                    # Start dev server at http://localhost:3000
 npm run build                  # Production build (type-check + static generation)
-npm test                       # Run all Jest suites (632 tests)
+npm test                       # Run all Jest suites (698 tests)
 npx jest __tests__/email-validator.test.ts  # Single test file
 npx jest -t "typosquat"       # Tests matching a pattern
 npm run test:coverage         # Generate coverage report (→ coverage/)
@@ -59,7 +59,7 @@ The codebase implements a **progressive enrichment pattern**: cheap local checks
 ### 2. URL Safety Check (`src/lib/url-validator.ts` → `POST /api/validate-url`)
 
 - **Local phase** (free, <1ms): 54 brand squatting checks, typosquat detection (Levenshtein + symbol substitution), punycode homograph detection, excessive subdomains/hyphens, suspicious TLDs (15 high-abuse), high-entropy hostname (DGA detection), embedded credentials, shortener detection, phishing keywords
-- **HEAD + RDAP** (parallel, free, ~500ms): Domain resolution + age check (newly registered <30 days flagged, score capped ≤70)
+- **HEAD + RDAP** (parallel, free, ~500ms): Domain resolution + age check (newly registered <30 days flagged, score capped ≤70). `checkDomainAge()` lives in `src/lib/domain-lookup.ts` (with `resolveMx()`), shared with the recruiter route. It must send its own `User-Agent`: rdap.org answers 403 to Node's default one, and allows 10 requests per 10 seconds per client
 - **Redirect chain** (up to 5 hops): Destination flagged and merged; cross-domain redirects trigger additional validation
 - **Safe Browsing** (optional, free 10k/day): Google's malware/phishing lists—skipped if score < 50 (already clearly dangerous)
 - **Score formula**: Base 50, bonuses/penalties for each check, capped at [0–100]
@@ -146,7 +146,7 @@ The "paste anything" entry point. **Adds no API route, no provider, and no env v
 **Critical invariants:**
 
 - **Precedence order is the correctness surface.** In `detectInputKind`: dangerous schemes (`javascript:`/`data:`/`file:`/`vbscript:`/`blob:`) are tested FIRST and always return `text` — never `url`. **IPv4 is tested BEFORE phone shape** (`192.168.1.1` is only digits and dots, and dots are phone separators, so the phone rule would otherwise claim it). Phone shape is tested BEFORE the prose test (`+1 555 123 4567` has spaces but is not prose). `@` beats bare-domain (`support@paypal.com` is an email).
-- **`MAX_AUTO_URL_CHECKS = 3` is a rate-limit guard, not a UI preference.** `checkRateLimit` is a 20/min sliding window shared by all five routes under one Redis prefix. Worst case here is 1 primary + 3 sub-checks = 4 of 20. Raising it eats the user's whole budget on one link-heavy message.
+- **`MAX_AUTO_URL_CHECKS = 3` is a rate-limit guard, not a UI preference.** `checkRateLimit` is a 20/min sliding window shared by all six routes under one Redis prefix. Worst case here is 1 primary + 3 sub-checks = 4 of 20. Raising it eats the user's whole budget on one link-heavy message.
 - **Prose bare-domain extraction requires a TLD in `EXTRACTABLE_TLDS`.** `validateUrlLocal`'s `validTld` check is only "≥2 characters", so without the allowlist ordinary prose with a missing space ("delayed.Also confirm") parses as a domain and spends a real API call. Explicit `http(s)://` links bypass the allowlist.
 - **Emails and URLs are masked out before scanning** — otherwise `support@paypal.com` also yields the bare domain `paypal.com`, and digits inside a tracking URL are read as a phone number.
 - **Sub-checks are error-isolated.** A 429 or 502 on one link renders an inline row and never touches the primary card. Fan-out also runs when the primary check _failed_ (e.g. 503 with no `ANTHROPIC_API_KEY`), because the embedded links are still worth checking.
@@ -171,15 +171,15 @@ The "paste anything" entry point. **Adds no API route, no provider, and no env v
 
 The repo is an npm workspace root (`"workspaces": ["packages/*", "apps/*"]`). The web app **stays at the repo root** (root `package.json` is still its manifest) — zero Vercel/CI changes from adding workspaces. `packages/core` and `apps/mobile` are new siblings.
 
-- **`packages/core`** (`@isthisvalid/core`) holds every pure-TS file that used to live in `src/lib/`: `email-validator`, `url-validator`, `phone-validator`, `input-router`, `qr-content`, `result-card-variant`, `affiliate-links`, the `*-faq-data` files, `us-area-codes` (+ its JSON data), `disposable-domains`, `text-debunker`, `image-debunker`, `result-verdict`, `share-text`. No DOM, no Node-only APIs, no server-only imports.
+- **`packages/core`** (`@isthisvalid/core`) holds every pure-TS file that used to live in `src/lib/`: `email-validator`, `url-validator`, `phone-validator`, `input-router`, `qr-content`, `result-card-variant`, `affiliate-links`, the `*-faq-data` files, `us-area-codes` (+ its JSON data), `disposable-domains`, `text-debunker`, `image-debunker`, `recruiter-check`, `result-verdict`, `share-text`. No DOM, no Node-only APIs, no server-only imports.
 - **`src/lib/<name>.ts` is now a one-line shim** — `export * from "@isthisvalid/core/<name>";` — so every existing import site (API routes, components, all Jest tests) is untouched. Don't add real logic to these shim files; edit `packages/core/src/<name>.ts` instead.
-- **`apps/mobile`** (`@isthisvalid/mobile`) is an Expo Router app that calls the **existing** `/api/*` routes over HTTP — no duplicated scoring logic, no new backend. It imports `@isthisvalid/core/*` directly (e.g. `validateEmailLocal` for instant on-device feedback before the network call — the same progressive-enrichment pattern as the web app). All five tools (Email, Text/SMS, Phone, URL, Image) are wired to their real API routes. The home screen's "quick check" input (mirrors web's `SmartInput`) runs `detectInputKind` locally and routes to the matching tool screen with the value passed as a route param — it does not reproduce web's full `/check/any` fan-out (multi-entity extraction, inline sub-results), which is out of scope for mobile; Image isn't reachable from it either way, since `detectInputKind` only classifies pasted text (email/url/phone/text), not an image pick. QR and Smart-Paste/share-target are not planned for the mobile client as of this writing — no shared code exists for either (`useQrScanner.ts` is browser-`getUserMedia`-specific; the web's `/share` flow is a cookie handoff with no native equivalent).
+- **`apps/mobile`** (`@isthisvalid/mobile`) is an Expo Router app that calls the **existing** `/api/*` routes over HTTP — no duplicated scoring logic, no new backend. It imports `@isthisvalid/core/*` directly (e.g. `validateEmailLocal` for instant on-device feedback before the network call — the same progressive-enrichment pattern as the web app). All five tools (Email, Text/SMS, Phone, URL, Image) are wired to their real API routes. The home screen's "quick check" input (mirrors web's `SmartInput`) runs `detectInputKind` locally and routes to the matching tool screen with the value passed as a route param — it does not reproduce web's full `/check/any` fan-out (multi-entity extraction, inline sub-results), which is out of scope for mobile; Image isn't reachable from it either way, since `detectInputKind` only classifies pasted text (email/url/phone/text), not an image pick. The recruiter checker is web-only for now. QR and Smart-Paste/share-target are not planned for the mobile client as of this writing — no shared code exists for either (`useQrScanner.ts` is browser-`getUserMedia`-specific; the web's `/share` flow is a cookie handoff with no native equivalent).
 - **About / Privacy / Terms** (`src/app/settings.tsx`) are not ported to native screens — they're long-form static copy that changes independently of app releases, so duplicating them into RN risks the copy drifting from the Privacy Policy/Terms actually in effect on the site (a real legal-accuracy concern, not just tech debt). Each row opens the existing web page (`https://isthisvalid.com/about` etc.) via `expo-web-browser`'s in-app browser instead. The settings screen is reached via a ⚙️ icon in `index`'s native header (`_layout.tsx`'s `headerRight`) — `index` keeps `headerTitle: ""` so no title text shows and the header bar (background matches the screen) stays visually invisible, preserving the home screen's edge-to-edge hero look while still giving the icon a native place to live.
 - The **Image** screen (`src/app/image.tsx`) uses `expo-image-picker` (library or camera, permission strings configured via its config plugin in `app.json`) instead of web's drag-and-drop `<input type="file">` — the only tool screen with a genuinely different input mechanism on mobile. It POSTs a `multipart/form-data` body via `postFormData()` (`src/lib/api-client.ts`), which RN's `fetch` accepts as a `{ uri, name, type }` object in place of a real `File`/`Blob`. `ImageResultCard.tsx` and `TextResultCard.tsx` are both thin per-tool config wrappers around a shared `ClassificationResultCard.tsx` — on web these two cards are separate near-duplicate files (classification badge + ring, confidence bar, flags list, explanation, source badge), so on mobile they were collapsed into one component from the start to avoid maintaining two copies of the same layout.
 
 **Critical invariants:**
 
-- **Result cards get their verdicts from core.** `result-verdict.ts` (`getEmailVerdict` / `getPhoneVerdict` / `getUrlVerdict`, `TEXT_`/`IMAGE_CLASSIFICATION_LABELS`) is the only copy of the score thresholds and badge labels; web cards, mobile cards and the share text all read it. Cards map `Sentiment` (`safe | warn | danger`) to their own colours. Don't add local `getSentiment` functions back.
+- **Result cards get their verdicts from core.** `result-verdict.ts` (`getEmailVerdict` / `getPhoneVerdict` / `getUrlVerdict`, `TEXT_`/`IMAGE_CLASSIFICATION_LABELS`, `RECRUITER_CAUTION_LABELS`) is the only copy of the score thresholds and badge labels; web cards, mobile cards and the share text all read it. Cards map `Sentiment` (`safe | warn | danger`) to their own colours. Don't add local `getSentiment` functions back.
 - `email-validator.ts`'s `SmtpVerifyResult` type is defined in `packages/core` (not in the server-only `src/lib/smtp-provider.ts`) specifically so the shared package never depends on app-only code — don't move it back.
 - `apps/mobile` is deliberately excluded from the root `tsconfig.json` (`exclude`) and `eslint.config.mjs` (`globalIgnores`) — it has its own type-check and `expo lint`/`eslint-config-expo` setup, incompatible with the web app's DOM/Next-tuned config. Don't remove these excludes to "simplify" — see Quick Commands above for the separate mobile commands.
 - Mobile styling is plain React Native `StyleSheet` + `src/constants/colors.ts` (hex values matching the web app's Tailwind tokens), **not** NativeWind — NativeWind v4 only supports Tailwind CSS v3, and hoists to the workspace root where its `tailwindcss` peer resolves to this repo's v4 (used by the web app); `npm overrides` can't force a nested v3 copy for an already-satisfied peer range. Don't re-add NativeWind v4 without solving that; v5 (Tailwind v4 support) may resolve it once stable.
@@ -192,6 +192,7 @@ The repo is an npm workspace root (`"workspaces": ["packages/*", "apps/*"]`). Th
 
 - **Text tools** (email/url/phone/text): `buildShareText(input)` → "I checked this … on IsThisValid:" + what was checked (in full) + verdict + `Check one yourself: https://isthisvalid.com/check/<tool>`. Web: `navigator.share({ text })`, falling back to the clipboard ("Copied ✓"). Mobile: RN `Share.share({ message })`. Only `text`/`message`, never also `url` (iOS shows it twice; Android ignores it).
 - **Image**: web `src/lib/share-image.ts` (browser-only, a real file — not a shim) re-encodes the image on a canvas with the `buildImageStrip()` verdict strip drawn below it; composed after the result arrives, and **only where `canShareFiles()`** (elsewhere the button just copies text). Mobile screenshots an off-screen `ShareImageCard` with `react-native-view-shot` and shares it via `expo-sharing`.
+- **Recruiter** (`kind: "recruiter"`): caution level, risk score and signal titles only. Never the sender, company, message, reasons or quotes (regression-tested).
 - `/check/any` shares its primary result only (`toShareInput()` in that page); `ShareInput.kind` deliberately matches `DetectedKind`.
 - **QR**: a QR link is shared as `url` (its URL check). Non-link QR content (tel/email/wifi/text) is shared as `kind: "qr"` — no verdict, just `Contains: <label>`, the value and a caution line. The labels (`QR_CONTENT_LABELS`) and the Wi-Fi warning (`QR_WIFI_WARNING`) live in `qr-content.ts` and are shared with `QrContentCard`. The Wi-Fi password is never in the share text (it is never parsed out of the QR in the first place; regression-tested).
 
@@ -205,6 +206,28 @@ The repo is an npm workspace root (`"workspaces": ["packages/*", "apps/*"]`). Th
 - Mobile `ShareImageCard`: `collapsable={false}` (Android), off-screen via `left: -10000` (not `opacity: 0`/`display: "none"` — those capture blank), capture only after the `Image`'s `onLoad`, laid out at 360pt with `captureRef` `width: 1080 / PixelRatio.get()` (view-shot's width is in points).
 - Web Share needs HTTPS — test on phones via the Vercel preview.
 
+### 11. Recruiter Check (`packages/core/src/recruiter-check.ts` → `POST /api/debunk/recruiter`)
+
+Checks a recruiter's email or job offer: who sent it, and what the message asks for. Web only (`/check/recruiter`); not part of `/check/any` or the mobile app.
+
+- **Input**: sender's email (also accepts `Name <a@b.com>`), optional company, message (10–8,000 chars)
+- **Sender signals** (code, `getSenderFindings`): disposable, free provider, lookalike of a known brand or of the stated company, domain <30 days old, no mail server. MX and RDAP lookups are skipped for free providers
+- **Link signals** (code, `getLinkFindings`): links in the message go through `validateUrlLocal` only — never fetched
+- **Message signals** (Claude): Claude returns `{id, reason, quote}` items from a fixed list. It never sets a score, level or advice
+- **Result** (`buildRecruiterResult`): sums fixed points from `RECRUITER_FLAGS` (cap 100) → `low` 0–29, `moderate` 30–59, `high` 60+; plus summary and next steps, all written in code
+- **Rate limits**: 20/min (general) + `checkDailyTextLimit` (20/day, shared with the text tool)
+
+**Critical invariants:**
+
+- **Nothing submitted is stored or logged.** No Redis cache, and never log the request or Claude's reply (it quotes the message). The route test checks the logs after every case. The Privacy Policy promises this.
+- **Only the sender's domain goes to Claude**, never the full address.
+- **Describe the message, never the person.** Our own copy must not say "scam", "fraud" or "fake" (regression-tested), and the prompt bans those words in reasons.
+- **Low must never read as safe**: the card uses neutral zinc, not green, and the summary says it doesn't prove the message is genuine.
+- **A failed lookup is `null` → listed in `unchecked`, never scored.**
+- `cleanClaudeFlags` drops unknown ids, ids that code owns (`setBy: "code"`), duplicates, and quotes that aren't in the message.
+- `gmial.com`-style typos are checked before the disposable list, which contains some of them.
+- No sender-only fallback when Claude is unavailable (503/502): a result without the message analysis would look falsely reassuring.
+
 ---
 
 ## Environment Variables & Graceful Degradation
@@ -213,7 +236,7 @@ The repo is an npm workspace root (`"workspaces": ["packages/*", "apps/*"]`). Th
 
 | Variable                               | Required?        | Graceful Fallback                         |
 | -------------------------------------- | ---------------- | ----------------------------------------- |
-| `ANTHROPIC_API_KEY`                    | Text tool only   | Route returns 503; text tool unavailable  |
+| `ANTHROPIC_API_KEY`                    | Text, recruiter  | Routes return 503; both tools unavailable |
 | `ANTHROPIC_MODEL`                      | No               | Default: `claude-haiku-5-5`               |
 | `ANTHROPIC_MAX_TOKENS`                 | No               | Default: `2048` (includes thinking)       |
 | `ANTHROPIC_EFFORT`                     | No               | Not sent; the model's own default applies |
@@ -235,7 +258,7 @@ The repo is an npm workspace root (`"workspaces": ["packages/*", "apps/*"]`). Th
 ### Rate Limiting & Caching (`src/lib/rate-limit.ts`)
 
 - `checkRateLimit(ip)` — 20/min sliding window (shared across all tools)
-- `checkDailyTextLimit(ip)` — 20/day fixed window (text/LLM cost protection)
+- `checkDailyTextLimit(ip)` — 20/day fixed window, shared by the text and recruiter tools (LLM cost protection)
 - `checkDailyImageLimit(ip)` — 10/day fixed window (image/API cost protection)
 - `getRedis()` — shared Redis client, or `null` if Upstash env vars absent
 
@@ -270,6 +293,7 @@ No code changes needed to swap providers—controlled by env vars.
 
 - `callClaude(systemPrompt, userMessage, maxTokens?, timeoutMs?)` — handles retries on 529 Overloaded errors; returns `string | null` (`null` only when no key is set). Throws on a refusal or a response with no text, which the route turns into a 502
 - **Read the answer by block type, never `content[0]`.** Claude 5.x thinks by default, so a `thinking` block can come first
+- `parseLlmJson(raw)` (`src/lib/llm-untrusted.ts`) — strips code fences and parses; validate the result with Zod
 - `isLlmConfigured()` — guard for routes that need Claude
 - `getModelLabel()` — derives display label from model string (e.g. "Claude Haiku 5.5")
 - `AbortSignal.timeout(30_000)` prevents hanging on slow API
@@ -288,7 +312,7 @@ Model, token cap and effort are overridable via `ANTHROPIC_MODEL`, `ANTHROPIC_MA
 
 All tests are pure unit tests—no network, no Redis, no filesystem. Jest mocks external dependencies.
 
-**Test coverage:** 632 tests (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
+**Test coverage:** 698 tests (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 39 recruiter-check + 27 image-route + 22 recruiter-route + 36 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
 
 Jest runs with `testEnvironment: "node"` and **no jsdom**, so component tests are not possible. Keep logic worth testing in pure libs (`input-router.ts`, `qr-content.ts`, the validators) rather than in hooks or components.
 
@@ -363,6 +387,7 @@ Prettier config: 2-space indent, double quotes, trailing commas, 80-char line wi
 | Text tool returns 502                                               | Claude returned malformed JSON (check `DebunkResponseSchema`), refused, or was cut off by a low `ANTHROPIC_MAX_TOKENS`—the function log says which                                    |
 | Rate limit fires in local dev                                       | `UPSTASH_REDIS_*` env vars set—clear them or use a dev Redis DB                                                                                                                       |
 | SMTP cache never hits                                               | Email normalisation mismatch, TTL expired, or `source === "local"` (cache excludes it)                                                                                                |
+| `notNewlyRegistered` is always `null`                               | rdap.org is refusing the lookup: 403 if `checkDomainAge` lost its `User-Agent`, 429 above 10 requests per 10 seconds                                                                  |
 | Safe Browsing returns 401                                           | API key not enabled for "Safe Browsing API" in Google Cloud Console                                                                                                                   |
 | `disposable-email-domains` import fails                             | It's CJS/ESM hybrid—use `disposable-domains.ts` wrapper; don't import directly                                                                                                        |
 | Claude model 404                                                    | The model may be retired (check Anthropic's model deprecations page), or the ID is malformed: `claude-{variant}-{version}`, with a `-{date}` suffix only on older models              |
@@ -387,7 +412,8 @@ Prettier config: 2-space indent, double quotes, trailing commas, 80-char line wi
 - **Body text:** `zinc-400`—do NOT use `zinc-500` (fails WCAG AA contrast)
 - **CheckShell** is a server component—keep it free of `useState`/`useEffect`
 - **Affiliate nudges:** Use `AffiliateNudge.tsx`; shown only on risky/unsafe results; always labelled "Affiliate"
-- **Smart Check accent:** `orange-400/500` (the brand colour) — deliberately not one of the six tool accents, since it is the generalist
+- **Smart Check accent:** `orange-400/500` (the brand colour) — deliberately not one of the seven tool accents, since it is the generalist
+- **Recruiter accent:** `fuchsia-400/500`. Its card shows "Risk N/100" as text instead of a score ring, because a high number is bad there
 - **Result-card `variant`** (`src/lib/result-card-variant.ts`): `"standalone"` (default — own Ko-fi bar + affiliate nudge), `"primary"` (composite headline card — nudge, no Ko-fi), `"nested"` (supporting card — neither). Use `showsKofi()` / `showsAffiliate()` rather than comparing the string. A composite view must render exactly one Ko-fi bar and at most one nudge.
 - `KofiDonation` renders `null` unless `NEXT_PUBLIC_KOFI_USERNAME` is set, so it is invisible in local dev — that is not a bug.
 

@@ -20,3 +20,17 @@ export function wrapUntrusted(tag: string, text: string): string {
 
   return `[${tag}]\n${clean}\n[/${tag}]`;
 }
+
+/**
+ * Parses Claude's JSON reply, removing the markdown code fence it sometimes
+ * adds despite instructions. Throws on invalid JSON. The result is unvalidated,
+ * so always check it with a Zod schema.
+ */
+export function parseLlmJson(raw: string): unknown {
+  return JSON.parse(
+    raw
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/, "")
+      .trim(),
+  );
+}

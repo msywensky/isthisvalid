@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-const LAST_UPDATED = "September 11, 2026";
+const LAST_UPDATED = "December 30, 2026";
 const CONTACT_EMAIL = "privacy@isthisvalid.com";
 
 export default function PrivacyPage() {
@@ -19,10 +19,10 @@ export default function PrivacyPage() {
           IsThisValid.com (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or
           &ldquo;us&rdquo;) operates a free suite of verification tools,
           including an email validator, a URL safety checker, a text / SMS scam
-          detector, a phone number checker, an image authenticity checker, and a
-          QR code scanner. This Privacy Policy explains what information we
-          collect when you use our site, how we use it, and the rights you have
-          over your data.
+          detector, a phone number checker, an image authenticity checker, a QR
+          code scanner, and a recruiter checker. This Privacy Policy explains
+          what information we collect when you use our site, how we use it, and
+          the rights you have over your data.
         </p>
         <p>
           We are committed to processing as little personal data as possible. We
@@ -60,6 +60,17 @@ export default function PrivacyPage() {
           up to 24 hours to avoid redundant API calls for identical inputs; the
           hash is one-way and cannot be used to reconstruct the original
           message.
+        </p>
+        <p>
+          <strong className="text-white">Recruiter messages you submit.</strong>{" "}
+          When you use the recruiter checker, the sender&apos;s email address,
+          the company name (if you enter one) and the message are sent to our
+          server. We forward the message, the company name and the domain part
+          of the address to the Anthropic API for AI analysis, but not the full
+          address. Unless it belongs to a common free email provider, we also
+          look up that domain in public DNS and in domain registration records
+          through rdap.org. We do not store or cache the address, the company
+          name, the message or the result.
         </p>
         <p>
           <strong className="text-white">Phone numbers you submit.</strong> When
@@ -163,11 +174,13 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong className="text-white">Anthropic API (Claude AI).</strong>{" "}
-          Text and SMS messages you submit to the scam detector are forwarded to
-          the Anthropic API for AI-powered analysis. Anthropic processes this
-          data as a subprocessor on our behalf. By default, Anthropic does not
-          use API inputs to train its models and does not retain submitted
-          content beyond the duration of the API request. For details, see the{" "}
+          Messages you submit to the scam detector or the recruiter checker are
+          forwarded to the Anthropic API for AI-powered analysis. Anthropic
+          processes this data as a subprocessor on our behalf. By default,
+          Anthropic does not use API inputs to train its models. It deletes API
+          inputs and outputs within 30 days, except where it needs to keep them
+          longer to enforce its usage policy or comply with the law. For
+          details, see the{" "}
           <a
             href="https://www.anthropic.com/privacy"
             target="_blank"
@@ -228,6 +241,12 @@ export default function PrivacyPage() {
             Upstash Privacy Policy
           </a>
           .
+        </p>
+        <p>
+          <strong className="text-white">rdap.org.</strong> The URL safety
+          checker and the recruiter checker send a domain name (never the full
+          URL or email address) to rdap.org, a public directory of domain
+          registration records, to find out when the domain was registered.
         </p>
         <p>
           <strong className="text-white">ZeroBounce API.</strong> When our
@@ -449,7 +468,8 @@ export default function PrivacyPage() {
       <PolicySection title="7. Data Retention">
         <p>
           We do not permanently store email addresses, phone numbers, URLs, text
-          messages, or images entered into any of our tools. Email verification
+          messages, recruiter messages, or images entered into any of our tools.
+          Nothing from the recruiter checker is cached. Email verification
           results are cached as one-way SHA-256 hashes in Upstash Redis for up
           to 7 days; the hash cannot be used to recover the original address.
           Phone carrier results are cached as one-way SHA-256 hashes for up to

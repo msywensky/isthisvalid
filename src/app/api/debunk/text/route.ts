@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { callClaude, isLlmConfigured, getModelLabel } from "@/lib/llm-client";
-import { wrapUntrusted } from "@/lib/llm-untrusted";
+import { parseLlmJson, wrapUntrusted } from "@/lib/llm-untrusted";
 import {
   checkRateLimit,
   checkDailyTextLimit,
@@ -230,15 +230,9 @@ export async function POST(req: NextRequest) {
   }
 
   // ── Parse Claude's JSON response ─────────────────────────────────────────
-  // Strip markdown code fences if the model wraps output despite instructions
-  const jsonStr = rawResponse
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/, "")
-    .trim();
-
   let debunkData: z.infer<typeof DebunkResponseSchema>;
   try {
-    debunkData = DebunkResponseSchema.parse(JSON.parse(jsonStr));
+    debunkData = DebunkResponseSchema.parse(parseLlmJson(rawResponse));
   } catch {
     console.error(
       "[debunk/text] Failed to parse Claude response:",

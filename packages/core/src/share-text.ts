@@ -12,6 +12,7 @@ import type { UrlValidationResult } from "./url-validator";
 import type { PhoneValidationResult } from "./phone-validator";
 import type { TextDebunkResult } from "./text-debunker";
 import type { ImageClassification, ImageDebunkResult } from "./image-debunker";
+import type { RecruiterCheckResult } from "./recruiter-check";
 import { extractUrls } from "./input-router";
 import {
   QR_CONTENT_LABELS,
@@ -22,6 +23,7 @@ import {
   getEmailVerdict,
   getPhoneVerdict,
   getUrlVerdict,
+  RECRUITER_CAUTION_LABELS,
   TEXT_CLASSIFICATION_LABELS,
   type Sentiment,
 } from "./result-verdict";
@@ -32,6 +34,8 @@ export const SITE_URL = "https://isthisvalid.com";
  * `kind` matches input-router's DetectedKind for the four text tools, so
  * /check/any maps in one line. A QR code that holds a link is shared as
  * `url`; `qr` is only for non-link QR content (no verdict to share).
+ * `recruiter` carries only the result, so the sender, company and message can't
+ * end up in a shared text that casts doubt on a named person.
  */
 export type ShareInput =
   | { kind: "email"; result: EmailValidationResult }
@@ -39,7 +43,8 @@ export type ShareInput =
   | { kind: "phone"; result: PhoneValidationResult }
   | { kind: "text"; result: TextDebunkResult; message: string }
   | { kind: "image"; result: ImageDebunkResult }
-  | { kind: "qr"; content: NonUrlQrContent };
+  | { kind: "qr"; content: NonUrlQrContent }
+  | { kind: "recruiter"; result: RecruiterCheckResult };
 
 export interface ImageStrip {
   headline: string;
@@ -54,6 +59,7 @@ const TOOL_META: Record<ShareInput["kind"], { noun: string; path: string }> = {
   text: { noun: "message", path: "/check/text" },
   image: { noun: "image", path: "/check/image" },
   qr: { noun: "QR code", path: "/check/qr" },
+  recruiter: { noun: "recruiter message", path: "/check/recruiter" },
 };
 
 /** One caution line per non-link QR kind — Wi-Fi reuses the card's wording. */
@@ -163,6 +169,15 @@ export function buildShareText(input: ShareInput): string {
         qrValueLine(input.content),
         QR_CAUTION[input.content.kind],
       ]);
+    case "recruiter": {
+      // Titles only: reasons and quotes can name the sender or company.
+      const r = input.result;
+      return compose("recruiter", [
+        `Result: ${RECRUITER_CAUTION_LABELS[r.cautionLevel]} (risk ${r.riskScore}/100)`,
+        ...r.flags.map((f) => `• ${f.title}`),
+        "Automated check, not proof.",
+      ]);
+    }
   }
 }
 
