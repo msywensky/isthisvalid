@@ -121,7 +121,9 @@ export const RECRUITER_FLAGS = {
     setBy: "code",
     points: 10,
     title: "Sent from a free email service",
-    nextStep: "Ask for a reply from their work email address.",
+    // "find it yourself": an impersonator would link to the real person's.
+    nextStep:
+      "Ask for a reply from their work email address. If they have a LinkedIn profile, find it yourself and message them there to confirm they wrote to you.",
   },
   refuses_phone_call: {
     setBy: "claude",
@@ -136,10 +138,12 @@ export const RECRUITER_FLAGS = {
     nextStep: "Take your time. A real opening can wait while you check it.",
   },
   // About the sender's own firm. Agencies normally keep the client's name
-  // private at first, so an unnamed client is never a signal.
+  // private at first, so an unnamed client is never a signal. Only counted for
+  // free and disposable addresses (see buildRecruiterResult), where it means
+  // nothing identifies the sender; with a free address it reaches moderate.
   no_affiliation_given: {
     setBy: "claude",
-    points: 5,
+    points: 20,
     title: "Doesn't say who they work for",
     nextStep:
       "Ask which recruiting firm they work for, then look it up yourself.",
@@ -488,13 +492,20 @@ export function buildRecruiterResult(input: {
   modelLabel?: string;
 }): RecruiterCheckResult {
   const ids = new Set(input.findings.map((f) => f.id));
-  // The sender's domain is already covered by these two, so a mismatch on top
-  // would count the same fact twice.
-  const findings = input.findings.filter(
-    (f) =>
-      f.id !== "company_domain_mismatch" ||
-      !(ids.has("free_email_provider") || ids.has("lookalike_domain")),
-  );
+  const findings = input.findings.filter((f) => {
+    switch (f.id) {
+      case "company_domain_mismatch":
+        // The sender's domain is already covered by these two, so a mismatch
+        // on top would count the same fact twice.
+        return !(ids.has("free_email_provider") || ids.has("lookalike_domain"));
+      case "no_affiliation_given":
+        // Any other domain names an organisation the user can look up, and
+        // short notes from a work address often don't repeat it.
+        return ids.has("free_email_provider") || ids.has("disposable_sender");
+      default:
+        return true;
+    }
+  });
 
   const flags = findings
     .map((f) => ({ ...f, title: RECRUITER_FLAGS[f.id].title }))
