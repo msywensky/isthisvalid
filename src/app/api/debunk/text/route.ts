@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { callClaude, isLlmConfigured, getModelLabel } from "@/lib/llm-client";
+import { wrapUntrusted } from "@/lib/llm-untrusted";
 import {
   checkRateLimit,
   checkDailyTextLimit,
@@ -204,11 +205,9 @@ export async function POST(req: NextRequest) {
   }
 
   // ── Build payload ────────────────────────────────────────────────────────
-  // Strip any [MSG]/[/MSG] tags from user input before wrapping — a user
-  // submitting these literals could break the content boundary that the system
-  // prompt uses to isolate untrusted input from instructions.
-  const sanitised = message.replace(/\[MSG\]/gi, "").replace(/\[\/MSG\]/gi, "");
-  const userPayload = `[MSG]\n${sanitised}\n[/MSG]`;
+  // Strips [MSG]/[/MSG] tags from the message before wrapping it, so it can't
+  // break out of the block the system prompt marks as untrusted.
+  const userPayload = wrapUntrusted("MSG", message);
 
   // ── Call Claude ───────────────────────────────────────────────────────────
 

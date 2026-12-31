@@ -188,7 +188,7 @@ npm run test -- --watch   # Watch mode
 npm run test -- --coverage  # With coverage report
 ```
 
-**Current:** 627/627 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 45 text debunker + 46 image debunker + 27 image route + 35 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client)
+**Current:** 632/632 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 50 text debunker + 46 image debunker + 27 image route + 35 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client)
 
 ### Production Build
 
@@ -242,6 +242,7 @@ src/
 │   ├── sightengine-client.ts # SightEngine API client with retry/backoff
 │   ├── smart-input-handoff.ts # Read-once sessionStorage handoff (never a query string)
 │   ├── llm-client.ts       # Anthropic API wrapper
+│   ├── llm-untrusted.ts    # Wraps untrusted text for prompts (tag stripping)
 │   ├── rate-limit.ts       # Upstash rate limiting
 │   ├── affiliate-links.ts  # Affiliate partner URLs (shim)
 │   └── email-validator.ts, url-validator.ts, phone-validator.ts, text-debunker.ts,

@@ -17,7 +17,7 @@ A free, no-signup verification hub for email validation, URL safety checking, SM
 ```bash
 npm run dev                    # Start dev server at http://localhost:3000
 npm run build                  # Production build (type-check + static generation)
-npm test                       # Run all Jest suites (627 tests)
+npm test                       # Run all Jest suites (632 tests)
 npx jest __tests__/email-validator.test.ts  # Single test file
 npx jest -t "typosquat"       # Tests matching a pattern
 npm run test:coverage         # Generate coverage report (→ coverage/)
@@ -90,7 +90,7 @@ The codebase implements a **progressive enrichment pattern**: cheap local checks
 - **Cache lookup** (Redis, 24-hour TTL, SHA-256 of normalised message): Hits return immediately—daily limit NOT consumed
 - **Rate limits** (Upstash): 20/min (general), 20/day per IP (LLM cost protection). Daily cap only checked on cache miss.
 - **Claude call** (Anthropic SDK, 30s timeout, configurable model/tokens): System prompt enforces scam detection expertise + prompt injection rules
-- **Input sanitisation**: `[MSG]` / `[/MSG]` delimiters strip user-provided tags—prevents delimiter injection
+- **Input sanitisation**: `wrapUntrusted()` (`src/lib/llm-untrusted.ts`) strips user-provided `[MSG]` / `[/MSG]` tags, then wraps the message in them—prevents delimiter injection. It must repeat until no tags remain: one pass turns `[/M[/MSG]SG]` into a working `[/MSG]`
 - **Classification + risk score coercion** (`coerceRiskScore()`): Enforces consistency—scam/smishing ≥60, legit ≤40
 - **Result** includes: `classification` (scam|smishing|spam|suspicious|legit), `riskScore` (0–100), `confidence`, flagged red-flag phrases, explanation, model label
 
@@ -288,7 +288,7 @@ Model, token cap and effort are overridable via `ANTHROPIC_MODEL`, `ANTHROPIC_MA
 
 All tests are pure unit tests—no network, no Redis, no filesystem. Jest mocks external dependencies.
 
-**Test coverage:** 627 tests (161 email + 113 URL + 71 phone + 52 input-router + 45 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
+**Test coverage:** 632 tests (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
 
 Jest runs with `testEnvironment: "node"` and **no jsdom**, so component tests are not possible. Keep logic worth testing in pure libs (`input-router.ts`, `qr-content.ts`, the validators) rather than in hooks or components.
 
