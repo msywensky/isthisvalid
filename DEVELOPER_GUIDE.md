@@ -655,7 +655,7 @@ Algorithm: strip `claude-` prefix, strip trailing date (`-YYYYMMDD`), merge cons
 10. Cache write (fire-and-forget)
 11. Return result with `modelLabel`
 
-**Prompt injection hardening:** `[MSG]`/`[/MSG]` tags are stripped from the user’s input _before_ wrapping. A user submitting those literal strings cannot break the trust boundary that the system prompt uses to isolate untrusted input from instructions.
+**Prompt injection hardening:** `[MSG]`/`[/MSG]` tags are stripped from the user’s input _before_ wrapping, by `wrapUntrusted()` in `src/lib/llm-untrusted.ts`. It repeats until none remain, because removing a tag can join the text around it into a new one. A user submitting those literal strings cannot break the trust boundary that the system prompt uses to isolate untrusted input from instructions.
 
 **`coerceRiskScore`:** Ensures `classification` and `riskScore` are consistent. Claude can return a conflicting pair (e.g. `scam` with `riskScore: 30`). The coercer fixes this:
 
@@ -755,7 +755,7 @@ All tests live in `__tests__/` and are pure unit tests — no network, no Redis,
 | `email-validator.test.ts`   | 150   | One `describe` per validator concept; explicit bug-regression suites labelled `[Bug N regression]`                                                                                                                  |
 | `url-validator.test.ts`     | 113   | One `describe` per check; dedicated suites for `getRegisteredDomain`, `checkBrandSquat`, `checkTyposquat`, `applyRdapResult`, `applyRedirectResult`, entropy, hyphens, IP edge cases, and scoring-order regressions |
 | `phone-validator.test.ts`   | 70    | One `describe` per concept: format parsing, validity, country detection, line-type scoring, flags, `applyCarrierResult` (score swap, VOIP reclassification, immutability), Caribbean NANP, area-code location       |
-| `debunk-text-route.test.ts` | 45    | Mocked `callClaude` and Redis; covers rate limit, cache hit/miss, bad JSON, injection, delimiter sanitisation, coerceRiskScore, safe guard, cache-bypasses-daily-limit                                              |
+| `debunk-text-route.test.ts` | 50    | Mocked `callClaude` and Redis; covers rate limit, cache hit/miss, bad JSON, injection, delimiter sanitisation, coerceRiskScore, safe guard, cache-bypasses-daily-limit                                              |
 | `llm-client.test.ts`        | 12    | Mocked Anthropic SDK; covers a thinking block before the answer, no text, refusal, cut-off, env overrides, model labels                                                                                             |
 | `smtp-cache.test.ts`        | 15    | Mocked Redis; covers hash correctness, TTL, local-source no-op, error resilience                                                                                                                                    |
 

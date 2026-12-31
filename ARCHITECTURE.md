@@ -187,7 +187,7 @@ Browser  →  POST /api/debunk/text { message }
   ├─► Daily spend cap check (Upstash, 20 req/day per IP) ← only reached on cache miss
   │     └── 429 if exceeded
   │
-  ├─► Sanitise input — strip [MSG]/[/MSG] tags from user content
+  ├─► wrapUntrusted() — strip [MSG]/[/MSG] tags from user content until none remain, then wrap it
   │     └── Prevents delimiter injection attacks on the trust boundary
   │
   ├─► callClaude() — model from ANTHROPIC_MODEL env var (default: claude-haiku-5-5)
@@ -558,6 +558,7 @@ src/
     ├── phone-faq-data.ts            # FAQ Q&A for phone tool — consumed by PhoneFAQ.tsx
     ├── us-area-codes.ts             # US area-code → state/region lookup table
     ├── llm-client.ts                # Thin Anthropic SDK wrapper: callClaude(systemPrompt, userMsg)
+    ├── llm-untrusted.ts             # wrapUntrusted(tag, text): strips tag copies (incl. nested), wraps untrusted text for a prompt
     ├── disposable-domains.ts        # ~57 000+ disposable domains — disposable-email-domains (~3 500) merged with mailchecker (~55 860); combined Set
     ├── image-debunker.ts            # Types + Zod schema for ImageDebunkResult; normalizeProviderResponse, coerceImageRiskScore,
     │                                #   isAcceptedMimeType, MAX_IMAGE_BYTES (4 MB), SAFE_RISK_THRESHOLD
@@ -582,7 +583,7 @@ src/
     └── rate-limit.ts                # Upstash Redis: checkRateLimit (20/min), checkDailyTextLimit (20/day), checkDailyImageLimit (10/day);
                                      #   getRedis() shared client
 __tests__/
-├── debunk-text-route.test.ts        # Jest unit tests: POST /api/debunk/text route (45 tests)
+├── debunk-text-route.test.ts        # Jest unit tests: POST /api/debunk/text route (50 tests)
 ├── debunk-image-route.test.ts       # Jest unit tests: POST /api/debunk/image route — rate limit, daily cap,
     #   cache hit/miss, MIME/size validation, SightEngine mocked (27 tests)
 ├── email-validator.test.ts          # Jest unit tests: validateEmailLocal, applyMxResult, mergeSmtpResult, mergeEmailableResult, role prefixes, plus-addressed role check, expanded typo map, RFC 5321 dot rules, typo score cap, exact scoring, case normalization, DISPOSABLE_DOMAINS (161 tests)
@@ -611,7 +612,7 @@ __tests__/
     #   notHighEntropy, notExcessiveHyphens, IP edge cases, ccTLD coverage (113 tests)
 ```
 
-**Total: 627 tests** (161 email + 113 URL + 71 phone + 52 input-router + 45 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
+**Total: 632 tests** (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
 
 Jest runs with `testEnvironment: "node"` and no jsdom, so component tests are not possible —
 logic worth testing lives in pure libs (`input-router.ts`, `qr-content.ts`, the validators).
@@ -652,7 +653,7 @@ isthisvalid/
 
 **`packages/core`** holds every pure-TypeScript file that used to live in `src/lib/` — no DOM, no Node-only APIs, no server-only imports (verified file-by-file before the move). It's consumed two ways:
 
-- **`apps/web`** (this Next.js app): `src/lib/<name>.ts` is now a one-line re-export shim — `export * from "@isthisvalid/core/<name>";` — so every existing import (`@/lib/email-validator`, all 627 Jest tests, every API route) is untouched. `next.config.ts` sets `transpilePackages: ["@isthisvalid/core"]` so Next transpiles it from source; `jest.config.ts` maps `@isthisvalid/core/*` straight to `packages/core/src/*.ts`, bypassing the workspace symlink for the test runner.
+- **`apps/web`** (this Next.js app): `src/lib/<name>.ts` is now a one-line re-export shim — `export * from "@isthisvalid/core/<name>";` — so every existing import (`@/lib/email-validator`, all 632 Jest tests, every API route) is untouched. `next.config.ts` sets `transpilePackages: ["@isthisvalid/core"]` so Next transpiles it from source; `jest.config.ts` maps `@isthisvalid/core/*` straight to `packages/core/src/*.ts`, bypassing the workspace symlink for the test runner.
 - **`apps/mobile`**: imports `@isthisvalid/core/*` directly (e.g. `@isthisvalid/core/email-validator`) for both types (parsing `/api/*` JSON responses) and the local/instant-feedback phase (e.g. `validateEmailLocal` runs on-device before the network call, mirroring the web app's progressive-enrichment pattern).
 
 The one cross-file fix this required: `email-validator.ts` used to import `SmtpVerifyResult` from the server-only `smtp-provider.ts`. That's backwards for a shared package (it would make `packages/core` depend on app-only code), so `SmtpVerifyResult` is now defined in `packages/core/src/email-validator.ts`, and `src/lib/smtp-provider.ts` imports it from there instead.
