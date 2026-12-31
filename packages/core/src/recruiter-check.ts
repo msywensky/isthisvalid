@@ -48,7 +48,7 @@ export const RECRUITER_FLAGS = {
     setBy: "code",
     points: 40,
     title: "Sent from a disposable email address",
-    nextStep: "Ask for a reply from a company email address.",
+    nextStep: "Ask for a reply from their work email address.",
   },
   upsell_funnel: {
     setBy: "claude",
@@ -121,7 +121,7 @@ export const RECRUITER_FLAGS = {
     setBy: "code",
     points: 10,
     title: "Sent from a free email service",
-    nextStep: "Ask for a reply from a company email address.",
+    nextStep: "Ask for a reply from their work email address.",
   },
   refuses_phone_call: {
     setBy: "claude",
@@ -135,11 +135,14 @@ export const RECRUITER_FLAGS = {
     title: "Pushes you to act quickly",
     nextStep: "Take your time. A real opening can wait while you check it.",
   },
-  no_company_details: {
+  // About the sender's own firm. Agencies normally keep the client's name
+  // private at first, so an unnamed client is never a signal.
+  no_affiliation_given: {
     setBy: "claude",
     points: 5,
-    title: "Leaves out who is hiring",
-    nextStep: "Ask for the company name and the job's requisition ID.",
+    title: "Doesn't say who they work for",
+    nextStep:
+      "Ask which recruiting firm they work for, then look it up yourself.",
   },
   ai_template_artifacts: {
     setBy: "claude",
@@ -477,7 +480,7 @@ function buildSummary(level: CautionLevel, count: number): string {
 
 const MAX_FLAG_NEXT_STEPS = 3;
 const VERIFY_STEP =
-  "Look for the job on the company's own careers page, and use the contact details there to confirm it.";
+  "Before you share personal details, confirm the role with the employer or the recruiter's agency, using contact details from its own website.";
 
 export function buildRecruiterResult(input: {
   findings: RecruiterFinding[];

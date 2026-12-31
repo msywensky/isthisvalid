@@ -269,7 +269,7 @@ Claude only reports which signals it sees. Points, level, summary and advice com
 | 25     | `moves_to_chat_app`                                                                                                                 |
 | 15     | `doc_gatekeeping`, `company_domain_mismatch` (dropped when `free_email_provider` or `lookalike_domain` is present, same root cause) |
 | 10     | `free_email_provider`, `refuses_phone_call`, `urgency_or_pressure`                                                                  |
-| 5      | `no_company_details`, `ai_template_artifacts`                                                                                       |
+| 5      | `no_affiliation_given`, `ai_template_artifacts`                                                                                     |
 
 ### Image Authenticity Detection (`POST /api/debunk/image`)
 
@@ -645,7 +645,7 @@ __tests__/
 ├── debunk-recruiter-route.test.ts   # Jest unit tests: POST /api/debunk/recruiter — results, lookups, prompt payload, every
     #   error status, nothing submitted reaches the logs or Redis (22 tests)
 ├── recruiter-check.test.ts          # Jest unit tests: sender/link findings, company lookalikes, quote filtering, scoring bands,
-    #   wording never accuses anyone (39 tests)
+    #   wording never accuses anyone (40 tests)
 ├── domain-lookup.test.ts            # Jest unit tests: checkDomainAge — 30-day boundary, User-Agent sent, unknown → null (4 tests)
 ├── debunk-image-route.test.ts       # Jest unit tests: POST /api/debunk/image route — rate limit, daily cap,
     #   cache hit/miss, MIME/size validation, SightEngine mocked (27 tests)
@@ -676,7 +676,7 @@ __tests__/
     #   notHighEntropy, notExcessiveHyphens, IP edge cases, ccTLD coverage (113 tests)
 ```
 
-**Total: 698 tests** (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 39 recruiter-check + 27 image-route + 22 recruiter-route + 36 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
+**Total: 699 tests** (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 40 recruiter-check + 27 image-route + 22 recruiter-route + 36 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
 
 Jest runs with `testEnvironment: "node"` and no jsdom, so component tests are not possible —
 logic worth testing lives in pure libs (`input-router.ts`, `qr-content.ts`, the validators).
@@ -718,7 +718,7 @@ isthisvalid/
 
 **`packages/core`** holds every pure-TypeScript file that used to live in `src/lib/` — no DOM, no Node-only APIs, no server-only imports (verified file-by-file before the move). It's consumed two ways:
 
-- **`apps/web`** (this Next.js app): `src/lib/<name>.ts` is now a one-line re-export shim — `export * from "@isthisvalid/core/<name>";` — so every existing import (`@/lib/email-validator`, all 698 Jest tests, every API route) is untouched. `next.config.ts` sets `transpilePackages: ["@isthisvalid/core"]` so Next transpiles it from source; `jest.config.ts` maps `@isthisvalid/core/*` straight to `packages/core/src/*.ts`, bypassing the workspace symlink for the test runner.
+- **`apps/web`** (this Next.js app): `src/lib/<name>.ts` is now a one-line re-export shim — `export * from "@isthisvalid/core/<name>";` — so every existing import (`@/lib/email-validator`, all 699 Jest tests, every API route) is untouched. `next.config.ts` sets `transpilePackages: ["@isthisvalid/core"]` so Next transpiles it from source; `jest.config.ts` maps `@isthisvalid/core/*` straight to `packages/core/src/*.ts`, bypassing the workspace symlink for the test runner.
 - **`apps/mobile`**: imports `@isthisvalid/core/*` directly (e.g. `@isthisvalid/core/email-validator`) for both types (parsing `/api/*` JSON responses) and the local/instant-feedback phase (e.g. `validateEmailLocal` runs on-device before the network call, mirroring the web app's progressive-enrichment pattern).
 
 The one cross-file fix this required: `email-validator.ts` used to import `SmtpVerifyResult` from the server-only `smtp-provider.ts`. That's backwards for a shared package (it would make `packages/core` depend on app-only code), so `SmtpVerifyResult` is now defined in `packages/core/src/email-validator.ts`, and `src/lib/smtp-provider.ts` imports it from there instead.
