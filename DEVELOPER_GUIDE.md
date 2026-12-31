@@ -25,7 +25,7 @@ C4Context
     System_Ext(zerobounce, "ZeroBounce API", "SMTP mailbox verification")
     System_Ext(emailable, "Emailable API", "SMTP fallback")
     System_Ext(safebrowsing, "Google Safe Browsing v4", "Malware/phishing lists")
-    System_Ext(claude, "Anthropic Claude Sonnet", "LLM scam detection")
+    System_Ext(claude, "Anthropic Claude", "LLM scam detection")
     System_Ext(abstractapi, "AbstractAPI Phone", "Carrier lookup (preferred)")
     System_Ext(numverify, "NumVerify", "Carrier lookup (fallback)")
     System_Ext(upstash, "Upstash Redis", "Rate limiting + caching")
@@ -111,22 +111,23 @@ npm run build
 
 ### Environment Variables
 
-| Variable                               | Required?                   | Default / Fallback                | Notes                                                           |
-| -------------------------------------- | --------------------------- | --------------------------------- | --------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`                    | For text tool               | Tool returns error if absent      | Set spend cap in Anthropic console first                        |
-| `ANTHROPIC_MODEL`                      | No                          | `claude-sonnet-4-20250514`        | Override to `claude-haiku-4-5-20251001` for cheaper dev testing |
-| `ANTHROPIC_MAX_TOKENS`                 | No                          | `1024`                            | Set lower (e.g. `300`) to reduce cost in dev                    |
-| `ZEROBOUNCE_API_KEY`                   | Preferred SMTP              | Local+MX only if absent           | 100 free verifications/month                                    |
-| `EMAILABLE_API_KEY`                    | SMTP fallback               | Ignored if ZeroBounce present     | 250 one-time free                                               |
-| `ABSTRACT_API_PHONE_KEY`               | Preferred carrier API       | Local-only phone result if absent | 250 free lookups/month (AbstractAPI Phone Intelligence)         |
-| `NUMVERIFY_API_KEY`                    | Carrier API fallback        | Ignored if Abstract key present   | 100 free lookups/month; requires HTTP (not HTTPS) on free tier  |
-| `UPSTASH_REDIS_REST_URL`               | For rate limiting + caching | No-op if absent                   | Create at [upstash.com](https://upstash.com)                    |
-| `UPSTASH_REDIS_REST_TOKEN`             | For rate limiting + caching | No-op if absent                   | Paired with URL above                                           |
-| `GOOGLE_SAFE_BROWSING_API_KEY`         | For URL threat check        | Skipped if absent                 | 10,000 req/day free                                             |
-| `NEXT_PUBLIC_ADSENSE_ID`               | For ad revenue              | Ads hidden if blank               | Leave blank until AdSense approved                              |
-| `NEXT_PUBLIC_ZEROBOUNCE_AFFILIATE_URL` | For affiliate nudge         | Placeholder shown                 | Set when affiliate link obtained                                |
-| `NEXT_PUBLIC_NORDVPN_AFFILIATE_URL`    | For affiliate nudge         | Placeholder shown                 | Set when affiliate link obtained                                |
-| `NEXT_PUBLIC_KOFI_USERNAME`            | For Ko-fi donations         | Link hidden if blank              | Set to your Ko-fi username (no `https://` prefix)               |
+| Variable                               | Required?                   | Default / Fallback                | Notes                                                          |
+| -------------------------------------- | --------------------------- | --------------------------------- | -------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`                    | For text tool               | Tool returns error if absent      | Set spend cap in Anthropic console first                       |
+| `ANTHROPIC_MODEL`                      | No                          | `claude-haiku-5-5`                | e.g. `claude-sonnet-5-6` for a larger model                    |
+| `ANTHROPIC_MAX_TOKENS`                 | No                          | `2048`                            | Includes thinking; low values cut answers off                  |
+| `ANTHROPIC_EFFORT`                     | No                          | Not sent when unset               | `low`, `medium`, `high` or `max`; unsupported on Haiku 4.5     |
+| `ZEROBOUNCE_API_KEY`                   | Preferred SMTP              | Local+MX only if absent           | 100 free verifications/month                                   |
+| `EMAILABLE_API_KEY`                    | SMTP fallback               | Ignored if ZeroBounce present     | 250 one-time free                                              |
+| `ABSTRACT_API_PHONE_KEY`               | Preferred carrier API       | Local-only phone result if absent | 250 free lookups/month (AbstractAPI Phone Intelligence)        |
+| `NUMVERIFY_API_KEY`                    | Carrier API fallback        | Ignored if Abstract key present   | 100 free lookups/month; requires HTTP (not HTTPS) on free tier |
+| `UPSTASH_REDIS_REST_URL`               | For rate limiting + caching | No-op if absent                   | Create at [upstash.com](https://upstash.com)                   |
+| `UPSTASH_REDIS_REST_TOKEN`             | For rate limiting + caching | No-op if absent                   | Paired with URL above                                          |
+| `GOOGLE_SAFE_BROWSING_API_KEY`         | For URL threat check        | Skipped if absent                 | 10,000 req/day free                                            |
+| `NEXT_PUBLIC_ADSENSE_ID`               | For ad revenue              | Ads hidden if blank               | Leave blank until AdSense approved                             |
+| `NEXT_PUBLIC_ZEROBOUNCE_AFFILIATE_URL` | For affiliate nudge         | Placeholder shown                 | Set when affiliate link obtained                               |
+| `NEXT_PUBLIC_NORDVPN_AFFILIATE_URL`    | For affiliate nudge         | Placeholder shown                 | Set when affiliate link obtained                               |
+| `NEXT_PUBLIC_KOFI_USERNAME`            | For Ko-fi donations         | Link hidden if blank              | Set to your Ko-fi username (no `https://` prefix)              |
 
 ### Commands
 
@@ -256,7 +257,7 @@ sequenceDiagram
     participant Browser
     participant Route as POST /api/debunk/text
     participant Redis
-    participant Claude as Anthropic Claude Sonnet
+    participant Claude as Anthropic Claude
 
     Browser->>Route: { message }
     Route->>Route: Rate limit — 20/min/IP (burst)
@@ -610,26 +611,27 @@ Re-stamping `input` on a cache hit is critical — without it, the UI echoes the
 
 **Responsibility:** Thin singleton wrapper around the Anthropic SDK.
 
-**Model and token configuration:** Both are overridable via environment variables — no code change needed to switch models or adjust cost during development:
+**Model, token and effort configuration:** All are overridable via environment variables — no code change needed to switch models:
 
 ```
-ANTHROPIC_MODEL      — default: claude-sonnet-4-20250514
-ANTHROPIC_MAX_TOKENS — default: 1024 (lower to ~300 for cheap dev testing)
+ANTHROPIC_MODEL      — default: claude-haiku-5-5
+ANTHROPIC_MAX_TOKENS — default: 2048 (includes thinking)
+ANTHROPIC_EFFORT     — low | medium | high | max (not sent when unset)
 ```
 
-To use a cheaper model locally, set `ANTHROPIC_MODEL=claude-haiku-4-5-20251001` and `ANTHROPIC_MAX_TOKENS=300` in `.env.local`. The `.env.example` has commented examples.
+Thinking counts toward the token cap on Claude 5.x, so don't lower it to save money: the answer gets cut off and the route returns 502. Leave `ANTHROPIC_EFFORT` unset for models that don't support it, such as Haiku 4.5. The `.env.example` has commented examples.
 
 **`getModelLabel()`** derives a human-readable name from the model string for display in the result card:
 
 ```
-claude-sonnet-4-20250514  → "Claude Sonnet 4"
+claude-haiku-5-5          → "Claude Haiku 5.5"
 claude-haiku-4-5-20251001 → "Claude Haiku 4.5"
 claude-3-5-sonnet-20241022 → "Claude 3.5 Sonnet"
 ```
 
 Algorithm: strip `claude-` prefix, strip trailing date (`-YYYYMMDD`), merge consecutive digit segments with `.`, capitalise non-numeric parts.
 
-**`callClaude` returns `null` when unconfigured** — the text route handles this with an error response. Never throws for "no key" — only for API/network failures.
+**`callClaude` returns `null` when unconfigured** — the text route handles this with an error response. Never throws for "no key" — only for API/network failures, refusals, and responses with no text.
 
 **30-second timeout:** `AbortSignal.timeout(30_000)` is passed to every Claude call. If Claude doesn’t respond within 30 s the request is aborted and the route returns 502.
 
@@ -754,6 +756,7 @@ All tests live in `__tests__/` and are pure unit tests — no network, no Redis,
 | `url-validator.test.ts`     | 113   | One `describe` per check; dedicated suites for `getRegisteredDomain`, `checkBrandSquat`, `checkTyposquat`, `applyRdapResult`, `applyRedirectResult`, entropy, hyphens, IP edge cases, and scoring-order regressions |
 | `phone-validator.test.ts`   | 70    | One `describe` per concept: format parsing, validity, country detection, line-type scoring, flags, `applyCarrierResult` (score swap, VOIP reclassification, immutability), Caribbean NANP, area-code location       |
 | `debunk-text-route.test.ts` | 45    | Mocked `callClaude` and Redis; covers rate limit, cache hit/miss, bad JSON, injection, delimiter sanitisation, coerceRiskScore, safe guard, cache-bypasses-daily-limit                                              |
+| `llm-client.test.ts`        | 12    | Mocked Anthropic SDK; covers a thinking block before the answer, no text, refusal, cut-off, env overrides, model labels                                                                                             |
 | `smtp-cache.test.ts`        | 15    | Mocked Redis; covers hash correctness, TTL, local-source no-op, error resilience                                                                                                                                    |
 
 **To extend tests:** Follow the existing `describe`/`test` pattern. For a new check in `url-validator.ts`, add a new `describe("new check name")` block with: one passing case, one failing case, score assertion, flag-text assertion, and message assertion.

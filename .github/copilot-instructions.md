@@ -128,8 +128,9 @@ await setCachedSmtpResult(email, merged); // wrong — adds ~50ms latency
 | Variable                               | Required?     | Default                         | Notes                                            |
 | -------------------------------------- | ------------- | ------------------------------- | ------------------------------------------------ |
 | `ANTHROPIC_API_KEY`                    | Text tool     | Tool returns 503 if absent      | Set a monthly spend cap in Anthropic console     |
-| `ANTHROPIC_MODEL`                      | No            | `claude-sonnet-4-20250514`      | Override to `claude-haiku-4-5-20251001` for dev  |
-| `ANTHROPIC_MAX_TOKENS`                 | No            | `1024`                          | Set to `300` to reduce cost during testing       |
+| `ANTHROPIC_MODEL`                      | No            | `claude-haiku-5-5`              | e.g. `claude-sonnet-5-6` for a larger model      |
+| `ANTHROPIC_MAX_TOKENS`                 | No            | `2048`                          | Includes thinking; low values cut answers off    |
+| `ANTHROPIC_EFFORT`                     | No            | Not sent when unset             | `low`, `medium`, `high` or `max`                 |
 | `UPSTASH_REDIS_REST_URL`               | Rate limiting | No-op if absent                 | Required for rate limits + caching in production |
 | `UPSTASH_REDIS_REST_TOKEN`             | Rate limiting | No-op if absent                 | Paired with URL above                            |
 | `GOOGLE_SAFE_BROWSING_API_KEY`         | URL tool      | Safe Browsing skipped if absent | 10,000 req/day free                              |
@@ -176,7 +177,7 @@ Local URL analysis + merge helpers. Exports:
 
 ### `src/lib/llm-client.ts`
 
-Thin Anthropic SDK wrapper. Model and max tokens read from env vars at module load.
+Thin Anthropic SDK wrapper. Model, max tokens and effort read from env vars at module load.
 
 - `callClaude(system, user, maxTokens?, timeoutMs?)` — returns `string | null`
 - `isLlmConfigured()` — safe guard for routes

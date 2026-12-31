@@ -69,7 +69,7 @@ Not sure which of those you need? Paste it into **Smart Check** and it works tha
 - 30-second API timeout on Claude calls
 - 24-hour result caching to minimize API costs
 - Pre-baked example for zero-cost demo
-- Model name shown in result badge (e.g. "Claude Haiku 4.5 · AI Analysis")
+- Model name shown in result badge (e.g. "Claude Haiku 5.5 · AI Analysis")
 
 **Result:** Classification (scam/smishing/spam/suspicious/legit) with confidence score and flagged red flags
 
@@ -155,8 +155,9 @@ cp .env.example .env.local
 Then edit `.env.local` and add your API keys:
 
 - `ANTHROPIC_API_KEY` — Claude API (required for text debunker)
-- `ANTHROPIC_MODEL` — Claude model override (optional; default: `claude-sonnet-4-20250514`; use `claude-haiku-4-5-20251001` for cheaper dev testing)
-- `ANTHROPIC_MAX_TOKENS` — Claude max output tokens (optional; default: `1024`; set lower e.g. `300` during testing)
+- `ANTHROPIC_MODEL` — Claude model override (optional; default: `claude-haiku-5-5`)
+- `ANTHROPIC_MAX_TOKENS` — Claude max output tokens, including thinking (optional; default: `2048`)
+- `ANTHROPIC_EFFORT` — Claude thinking effort: `low`, `medium`, `high` or `max` (optional; not sent when unset)
 - `UPSTASH_REDIS_REST_URL` — Redis for rate limiting (required)
 - `UPSTASH_REDIS_REST_TOKEN` — Redis token (required)
 - `GOOGLE_SAFE_BROWSING_API_KEY` — Safe Browsing API (optional)
@@ -187,7 +188,7 @@ npm run test -- --watch   # Watch mode
 npm run test -- --coverage  # With coverage report
 ```
 
-**Current:** 563/563 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 45 text debunker + 46 image debunker + 27 image route + 17 share route + 16 qr-content + 15 smtp-cache)
+**Current:** 627/627 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 45 text debunker + 46 image debunker + 27 image route + 35 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client)
 
 ### Production Build
 
@@ -272,7 +273,7 @@ Vercel auto-detects Next.js and handles everything else.
 
 Set all required env vars in your Vercel project dashboard before deploying:
 
-- `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` (default: `claude-sonnet-4-20250514`), `ANTHROPIC_MAX_TOKENS` (default: `1024`)
+- `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` (default: `claude-haiku-5-5`), `ANTHROPIC_MAX_TOKENS` (default: `2048`), `ANTHROPIC_EFFORT` (optional)
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
 - `GOOGLE_SAFE_BROWSING_API_KEY` (optional)
 - `SIGHTENGINE_API_USER`, `SIGHTENGINE_API_SECRET` (required for image tool; optional `SIGHTENGINE_MODEL_LABEL`)

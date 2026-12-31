@@ -17,7 +17,7 @@ A free, no-signup verification hub for email validation, URL safety checking, SM
 ```bash
 npm run dev                    # Start dev server at http://localhost:3000
 npm run build                  # Production build (type-check + static generation)
-npm test                       # Run all Jest suites (615 tests)
+npm test                       # Run all Jest suites (627 tests)
 npx jest __tests__/email-validator.test.ts  # Single test file
 npx jest -t "typosquat"       # Tests matching a pattern
 npm run test:coverage         # Generate coverage report (→ coverage/)
@@ -214,8 +214,9 @@ The repo is an npm workspace root (`"workspaces": ["packages/*", "apps/*"]`). Th
 | Variable                               | Required?        | Graceful Fallback                         |
 | -------------------------------------- | ---------------- | ----------------------------------------- |
 | `ANTHROPIC_API_KEY`                    | Text tool only   | Route returns 503; text tool unavailable  |
-| `ANTHROPIC_MODEL`                      | No               | Default: `claude-sonnet-4-20250514`       |
-| `ANTHROPIC_MAX_TOKENS`                 | No               | Default: `1024`                           |
+| `ANTHROPIC_MODEL`                      | No               | Default: `claude-haiku-5-5`               |
+| `ANTHROPIC_MAX_TOKENS`                 | No               | Default: `2048` (includes thinking)       |
+| `ANTHROPIC_EFFORT`                     | No               | Not sent; the model's own default applies |
 | `UPSTASH_REDIS_REST_URL` + `_TOKEN`    | Rate limit/cache | No-op; rate limits + caching disabled     |
 | `GOOGLE_SAFE_BROWSING_API_KEY`         | URL tool         | Safe Browsing skipped; local checks run   |
 | `ZEROBOUNCE_API_KEY`                   | Email SMTP       | Falls back to Emailable or local+MX       |
@@ -267,12 +268,13 @@ No code changes needed to swap providers—controlled by env vars.
 
 ### LLM Client (`src/lib/llm-client.ts`)
 
-- `callClaude(systemPrompt, userMessage, maxTokens?, timeoutMs?)` — handles retries on 529 Overloaded errors; returns `string | null`
+- `callClaude(systemPrompt, userMessage, maxTokens?, timeoutMs?)` — handles retries on 529 Overloaded errors; returns `string | null` (`null` only when no key is set). Throws on a refusal or a response with no text, which the route turns into a 502
+- **Read the answer by block type, never `content[0]`.** Claude 5.x thinks by default, so a `thinking` block can come first
 - `isLlmConfigured()` — guard for routes that need Claude
-- `getModelLabel()` — derives display label from model string (e.g. "Claude Sonnet 4.5")
+- `getModelLabel()` — derives display label from model string (e.g. "Claude Haiku 5.5")
 - `AbortSignal.timeout(30_000)` prevents hanging on slow API
 
-Model and token cap overridable via `ANTHROPIC_MODEL` and `ANTHROPIC_MAX_TOKENS` env vars at module load—enables cheaper/faster testing without code changes.
+Model, token cap and effort are overridable via `ANTHROPIC_MODEL`, `ANTHROPIC_MAX_TOKENS` and `ANTHROPIC_EFFORT` (`low|medium|high|max`) at module load, so switching models needs no code change. Thinking counts toward `ANTHROPIC_MAX_TOKENS` on Claude 5.x, so don't set it low to save money—answers get cut off and the route returns 502. Leave `ANTHROPIC_EFFORT` unset for models that don't support it (e.g. Haiku 4.5).
 
 ### Zod & Validation
 
@@ -286,7 +288,7 @@ Model and token cap overridable via `ANTHROPIC_MODEL` and `ANTHROPIC_MAX_TOKENS`
 
 All tests are pure unit tests—no network, no Redis, no filesystem. Jest mocks external dependencies.
 
-**Test coverage:** 615 tests (161 email + 113 URL + 71 phone + 52 input-router + 45 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache)
+**Test coverage:** 627 tests (161 email + 113 URL + 71 phone + 52 input-router + 45 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
 
 Jest runs with `testEnvironment: "node"` and **no jsdom**, so component tests are not possible. Keep logic worth testing in pure libs (`input-router.ts`, `qr-content.ts`, the validators) rather than in hooks or components.
 
@@ -358,12 +360,12 @@ Prettier config: 2-space indent, double quotes, trailing commas, 80-char line wi
 | `validateEmailLocal` scores 90 for a clean address instead of ≤30   | `MAX_LOCAL_ONLY_SCORE` cap missing/bypassed in `computeScore`—should trigger whenever `hasMx` and `apiDeliverable` are both still `null`                                              |
 | `valid: true` on garbage-TLD address                                | `validTld` missing from `mergeSmtpResult`'s valid formula                                                                                                                             |
 | Typosquat URL scores 84 instead of ≤79                              | Score bonus applied AFTER cap—reorder so caps come last                                                                                                                               |
-| Text tool returns 502                                               | Claude returned malformed JSON—check `DebunkResponseSchema` matches actual response                                                                                                   |
+| Text tool returns 502                                               | Claude returned malformed JSON (check `DebunkResponseSchema`), refused, or was cut off by a low `ANTHROPIC_MAX_TOKENS`—the function log says which                                    |
 | Rate limit fires in local dev                                       | `UPSTASH_REDIS_*` env vars set—clear them or use a dev Redis DB                                                                                                                       |
 | SMTP cache never hits                                               | Email normalisation mismatch, TTL expired, or `source === "local"` (cache excludes it)                                                                                                |
 | Safe Browsing returns 401                                           | API key not enabled for "Safe Browsing API" in Google Cloud Console                                                                                                                   |
 | `disposable-email-domains` import fails                             | It's CJS/ESM hybrid—use `disposable-domains.ts` wrapper; don't import directly                                                                                                        |
-| Claude model 404                                                    | Format is `claude-{variant}-{version}-{date}`, NOT `claude-{version}-{variant}-{date}`                                                                                                |
+| Claude model 404                                                    | The model may be retired (check Anthropic's model deprecations page), or the ID is malformed: `claude-{variant}-{version}`, with a `-{date}` suffix only on older models              |
 | Smart Check opens with an empty box                                 | The `itv_smart_input` handoff was consumed twice. `takeSmartInput()` is destructive and StrictMode double-invokes effects—cache the first read in a ref                               |
 | QR camera fails in production                                       | `Permissions-Policy: camera=()` in `next.config.ts`—an empty allowlist blocks the top-level document too. Must be `camera=(self)`                                                     |
 | Prose extraction returns junk "links"                               | A sentence with a missing space after a full stop matched the bare-domain regex—the TLD is missing from `EXTRACTABLE_TLDS`, or the allowlist check was skipped                        |
