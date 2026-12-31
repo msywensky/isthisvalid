@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { promises as dns } from "dns";
 import { z } from "zod";
 import {
   validateEmailLocal,
   applyMxResult,
   mergeSmtpResult,
 } from "@/lib/email-validator";
+import { resolveMx } from "@/lib/domain-lookup";
 import { getSmtpProvider } from "@/lib/smtp-provider";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getCachedSmtpResult, setCachedSmtpResult } from "@/lib/smtp-cache";
@@ -132,25 +132,4 @@ function securityHeaders(): HeadersInit {
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
   };
-}
-
-/**
- * DNS MX record lookup with a 3 s timeout.
- * Returns:
- *   true  — at least one MX record found (domain can receive email)
- *   false — domain exists but has no MX records (ENODATA / ENOTFOUND)
- *   null  — DNS timeout or transient error (don’t penalise the user)
- */
-async function resolveMx(domain: string): Promise<boolean | null> {
-  const timeout = new Promise<null>((resolve) =>
-    setTimeout(() => resolve(null), 3_000),
-  );
-  const lookup = dns
-    .resolveMx(domain)
-    .then((records) => records.length > 0)
-    .catch((err: NodeJS.ErrnoException) => {
-      const noMx = ["ENODATA", "ENOTFOUND", "ESERVFAIL", "EREFUSED"];
-      return noMx.includes(err.code ?? "") ? false : null;
-    });
-  return Promise.race([lookup, timeout]);
 }

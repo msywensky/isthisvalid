@@ -8,6 +8,7 @@ import {
   applyRedirectResult,
   getRegisteredDomain,
 } from "@/lib/url-validator";
+import { checkDomainAge } from "@/lib/domain-lookup";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 const RequestSchema = z.object({
@@ -215,41 +216,6 @@ async function checkResolves(
   // Max redirects reached — server is alive but chain is unusually long
   const finalUrl = currentUrl !== url ? currentUrl : null;
   return { resolves: true, finalUrl };
-}
-
-/**
- * Queries rdap.org (a unified RDAP aggregator) to determine when a domain
- * was first registered.
- *
- * Returns:
- *   true  — domain was registered ≥ 30 days ago (not newly registered)
- *   false — domain was registered < 30 days ago (high phishing risk)
- *   null  — RDAP unavailable, no registration event, or timeout
- */
-async function checkDomainAge(domain: string): Promise<boolean | null> {
-  try {
-    const res = await fetch(
-      `https://rdap.org/domain/${encodeURIComponent(domain)}`,
-      {
-        headers: { Accept: "application/rdap+json" },
-        signal: AbortSignal.timeout(4_000),
-      },
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      events?: Array<{ eventAction: string; eventDate: string }>;
-    };
-    const registration = (data.events ?? []).find(
-      (e) => e.eventAction === "registration",
-    );
-    if (!registration) return null;
-    const regDate = new Date(registration.eventDate);
-    if (isNaN(regDate.getTime())) return null;
-    const ageDays = (Date.now() - regDate.getTime()) / (1000 * 60 * 60 * 24);
-    return ageDays >= 30;
-  } catch {
-    return null;
-  }
 }
 
 /**

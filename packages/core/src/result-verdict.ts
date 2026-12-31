@@ -8,6 +8,7 @@ import type { EmailValidationResult } from "./email-validator";
 import type { PhoneValidationResult } from "./phone-validator";
 import type { TextClassification } from "./text-debunker";
 import type { ImageClassification } from "./image-debunker";
+import type { CautionLevel } from "./recruiter-check";
 
 export type Sentiment = "safe" | "warn" | "danger";
 
@@ -59,3 +60,10 @@ export const IMAGE_CLASSIFICATION_LABELS: Record<ImageClassification, string> =
     uncertain: "Uncertain",
     authentic: "Appears Authentic",
   };
+
+/** Deliberately not "safe" at the low end: no signals found isn't proof. */
+export const RECRUITER_CAUTION_LABELS: Record<CautionLevel, string> = {
+  low: "Low Caution",
+  moderate: "Moderate Caution",
+  high: "High Caution",
+};

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-const LAST_UPDATED = "September 11, 2026";
+const LAST_UPDATED = "December 30, 2026";
 const CONTACT_EMAIL = "privacy@isthisvalid.com";
 
 export default function TermsPage() {
@@ -65,6 +65,11 @@ export default function TermsPage() {
             Safety Checker. Non-URL content (Wi-Fi credentials, phone numbers,
             email addresses, plain text) is displayed to you but is never
             automatically dialled, connected to, or navigated to.
+          </li>
+          <li>
+            <strong className="text-white">Recruiter Checker</strong> — checks a
+            sender&apos;s email domain and uses AI (Anthropic Claude) to report
+            risk signals in a recruiter&apos;s message or job offer.
           </li>
         </ul>
         <p>
@@ -147,6 +152,14 @@ export default function TermsPage() {
           tool.
         </p>
         <p>
+          <strong className="text-white">Recruiter Checker:</strong> A caution
+          level describes signals in a message and its sender&apos;s domain. It
+          is not a statement about any person or company. &ldquo;High
+          Caution&rdquo; does not mean the sender did anything wrong, and
+          &ldquo;Low Caution&rdquo; does not mean an offer is genuine. Always
+          confirm a job with the employer directly.
+        </p>
+        <p>
           <strong className="text-white">Phone Number Checker:</strong> A result
           of &ldquo;valid&rdquo; means the number conforms to international
           numbering standards; it does not guarantee the number is currently
@@ -193,8 +206,8 @@ export default function TermsPage() {
         <ul className="list-disc list-inside space-y-1 pl-2">
           <li>
             <strong className="text-white">Anthropic</strong> — powers the Text
-            / SMS Scam Detector. Text messages you submit are processed by
-            Anthropic&apos;s API. See{" "}
+            / SMS Scam Detector and the Recruiter Checker. Messages you submit
+            to them are processed by Anthropic&apos;s API. See{" "}
             <a
               href="https://www.anthropic.com/legal/consumer-terms"
               target="_blank"

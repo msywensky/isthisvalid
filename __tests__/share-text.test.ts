@@ -5,6 +5,7 @@ import {
   defangUrlsInText,
   SITE_URL,
 } from "../src/lib/share-text";
+import { buildRecruiterResult } from "../src/lib/recruiter-check";
 import type { EmailValidationResult } from "../src/lib/email-validator";
 import type { UrlValidationResult } from "../src/lib/url-validator";
 import type { PhoneValidationResult } from "../src/lib/phone-validator";
@@ -359,5 +360,30 @@ describe("buildImageStrip", () => {
         expect(all).not.toMatch(/authentic/i);
       },
     );
+  });
+});
+
+describe("buildShareText — recruiter", () => {
+  test("shares the level and signal titles, never the reasons or quotes", () => {
+    const text = buildShareText({
+      kind: "recruiter",
+      result: buildRecruiterResult({
+        findings: [
+          {
+            id: "upsell_funnel",
+            reason: "Jo at Acme offers paid help.",
+            quote: "Jo from Acme can help for a fee",
+          },
+        ],
+      }),
+    });
+    expect(text).toBe(
+      "I checked this recruiter message on IsThisValid:\n" +
+        "Result: Moderate Caution (risk 35/100)\n" +
+        "• Steers you toward a paid service\n" +
+        "Automated check, not proof.\n\n" +
+        "Check one yourself: https://isthisvalid.com/check/recruiter",
+    );
+    expect(text).not.toMatch(/Jo|Acme/);
   });
 });

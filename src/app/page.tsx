@@ -75,6 +75,18 @@ const tools = [
     accentBadge: null,
     cta: "Scan QR code",
   },
+  {
+    href: "/check/recruiter",
+    icon: "💼",
+    name: "Recruiter",
+    tagline: "Real job offer?",
+    description:
+      "Check who sent a recruiter email, and flag fees, ID requests, or unpaid work before a first call.",
+    accentHover: "hover:border-fuchsia-500/60",
+    accentText: "group-hover:text-fuchsia-400",
+    accentBadge: null,
+    cta: "Check recruiter",
+  },
 ];
 
 export default function HubPage() {
@@ -112,7 +124,7 @@ export default function HubPage() {
         <p className="sm:col-span-2 -mb-1 text-sm text-zinc-400">
           …or pick a specific tool:
         </p>
-        {tools.map((tool) => {
+        {tools.map((tool, i) => {
           const isSoon = tool.accentBadge === "Soon";
           const cardBody = (
             <>
@@ -158,7 +170,9 @@ export default function HubPage() {
             </>
           );
 
-          const baseClasses = `group relative flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 transition-all duration-200 ${tool.accentHover}`;
+          // An odd last card fills the row instead of leaving a gap.
+          const spansRow = tools.length % 2 === 1 && i === tools.length - 1;
+          const baseClasses = `${spansRow ? "sm:col-span-2 " : ""}group relative flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 transition-all duration-200 ${tool.accentHover}`;
 
           return isSoon ? (
             // Not a link — not live yet; aria-disabled signals this to assistive tech

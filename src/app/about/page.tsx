@@ -15,23 +15,20 @@ const BUILDER_LINKEDIN = "https://www.linkedin.com/in/mikesywensky/";
 
 export default function AboutPage() {
   return (
-    <PolicyLayout
-      title="About IsThisValid.com"
-      lastUpdated="September 11, 2026"
-    >
+    <PolicyLayout title="About IsThisValid.com" lastUpdated="December 30, 2026">
       <PolicySection title="What is IsThisValid.com?">
         <p>
           IsThisValid.com is a free verification hub. Whether you&apos;ve
           received a suspicious text, want to check a sketchy link before
-          clicking it, need to validate an email address, or want to know if a
-          photo is AI-generated, we have a tool for it — no account, no sign-up,
-          no personal data stored.
+          clicking it, need to validate an email address, aren&apos;t sure about
+          a recruiter, or want to know if a photo is AI-generated, we have a
+          tool for it — no account, no sign-up, no personal data stored.
         </p>
         <p>
-          All six tools are accessible directly in your browser; submitted data
-          is processed server-side and never permanently stored. The QR code
-          scanner runs entirely client-side and never uploads images or camera
-          frames anywhere.
+          All seven tools are accessible directly in your browser; submitted
+          data is processed server-side and never permanently stored. The QR
+          code scanner runs entirely client-side and never uploads images or
+          camera frames anywhere.
         </p>
       </PolicySection>
 
@@ -107,6 +104,19 @@ export default function AboutPage() {
               Try it →
             </Link>
           </li>
+          <li>
+            <strong className="text-white">Recruiter Checker</strong> — checks
+            the email address a recruiter wrote from and uses AI (Anthropic
+            Claude) to look for risk signals in the message, such as fees, ID
+            requests, or unpaid work before a first call. You get a caution
+            level and suggested next steps.{" "}
+            <Link
+              href="/check/recruiter"
+              className="text-orange-400 hover:underline"
+            >
+              Try it →
+            </Link>
+          </li>
         </ol>
       </PolicySection>
 
@@ -178,17 +188,26 @@ export default function AboutPage() {
           is a URL, that URL text (not the image) is sent to our URL Safety
           Checker as described above.
         </p>
+        <p>
+          <strong className="text-white">Recruiter Checker</strong> — we compare
+          the sender&apos;s domain with lists of free and disposable providers
+          and well-known brands, then look up its age and mail server. The
+          message goes to Anthropic&apos;s Claude API, which only reports the
+          signals it sees; our own code sets the caution level from fixed
+          points. Results describe the message, not the person who sent it, and
+          nothing is cached.
+        </p>
       </PolicySection>
 
       <PolicySection title="Privacy & data">
         <p>
           None of the content you submit — email addresses, URLs, text messages,
-          phone numbers, or images — is permanently stored on our servers. Text
-          messages submitted to the scam detector are forwarded to Anthropic for
-          analysis, and images are forwarded to SightEngine for analysis; a
-          one-way cryptographic hash may be cached briefly to avoid duplicate
-          calls. QR content is decoded entirely in your browser and never
-          uploaded. For full details, see our{" "}
+          recruiter messages, phone numbers, or images — is permanently stored
+          on our servers. Text messages and recruiter messages are forwarded to
+          Anthropic for analysis, and images are forwarded to SightEngine for
+          analysis; a one-way cryptographic hash may be cached briefly to avoid
+          duplicate calls. QR content is decoded entirely in your browser and
+          never uploaded. For full details, see our{" "}
           <Link href="/privacy" className="text-orange-400 hover:underline">
             Privacy Policy
           </Link>
