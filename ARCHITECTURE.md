@@ -190,14 +190,16 @@ Browser  →  POST /api/debunk/text { message }
   ├─► Sanitise input — strip [MSG]/[/MSG] tags from user content
   │     └── Prevents delimiter injection attacks on the trust boundary
   │
-  ├─► callClaude() — model from ANTHROPIC_MODEL env var (default: claude-sonnet-4-20250514)
+  ├─► callClaude() — model from ANTHROPIC_MODEL env var (default: claude-haiku-5-5)
   │     ├── System prompt: scam detection expert + prompt injection rules
   │     ├── User payload: [MSG]{sanitised message}[/MSG]  ← trust boundary delimiter
-  │     ├── maxTokens from ANTHROPIC_MAX_TOKENS env var (default: 1024)
+  │     ├── maxTokens from ANTHROPIC_MAX_TOKENS env var (default: 2048, includes thinking)
+  │     ├── effort from ANTHROPIC_EFFORT env var (not sent when unset)
+  │     ├── Answer read by block type — a thinking block can come first
   │     └── AbortSignal.timeout(30 000 ms) — prevents hanging on slow/overloaded API
   │
-  ├─► API error → 502
-  ├─► null response → 503
+  ├─► API error, refusal, or no text in the response → 502
+  ├─► null response (no API key) → 503
   │
   ├─► Strip markdown code fences from response
   │
@@ -221,7 +223,7 @@ Browser  →  POST /api/debunk/text { message }
         ├── summary: one-sentence verdict
         ├── flags: string[]
         ├── explanation: 2–3 sentence breakdown
-        └── modelLabel: human-readable model name (e.g. "Claude Sonnet 4", "Claude Haiku 4.5")
+        └── modelLabel: human-readable model name (e.g. "Claude Haiku 5.5", "Claude Sonnet 5.6")
 ```
 
 ### Image Authenticity Detection (`POST /api/debunk/image`)
@@ -601,13 +603,15 @@ __tests__/
     #   image strip wording + [Regression] never says "Authentic", non-link QR content + [Regression] Wi-Fi password never shared (35 tests)
 ├── qr-content.test.ts               # Jest unit tests: classifyQrContent — url/tel/email/wifi/text classification,
     #   wifi password never surfaced, javascript:/data: regression guard (16 tests)
+├── llm-client.test.ts               # Jest unit tests: callClaude — thinking block first, no text, refusal, cut-off,
+    #   model/token/effort env overrides; getModelLabel — SDK mocked (12 tests)
 ├── smtp-cache.test.ts               # Jest unit tests: getCachedSmtpResult, setCachedSmtpResult — Redis mocked (15 tests)
 └── url-validator.test.ts            # Jest unit tests: validateUrlLocal, applyHeadResult, applySafeBrowsingResult,
     #   applyRdapResult, applyRedirectResult; getRegisteredDomain, checkBrandSquat, checkTyposquat;
     #   notHighEntropy, notExcessiveHyphens, IP edge cases, ccTLD coverage (113 tests)
 ```
 
-**Total: 615 tests** (161 email + 113 URL + 71 phone + 52 input-router + 45 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache)
+**Total: 627 tests** (161 email + 113 URL + 71 phone + 52 input-router + 45 text + 46 image-debunker + 27 image-route + 35 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client)
 
 Jest runs with `testEnvironment: "node"` and no jsdom, so component tests are not possible —
 logic worth testing lives in pure libs (`input-router.ts`, `qr-content.ts`, the validators).
@@ -648,7 +652,7 @@ isthisvalid/
 
 **`packages/core`** holds every pure-TypeScript file that used to live in `src/lib/` — no DOM, no Node-only APIs, no server-only imports (verified file-by-file before the move). It's consumed two ways:
 
-- **`apps/web`** (this Next.js app): `src/lib/<name>.ts` is now a one-line re-export shim — `export * from "@isthisvalid/core/<name>";` — so every existing import (`@/lib/email-validator`, all 615 Jest tests, every API route) is untouched. `next.config.ts` sets `transpilePackages: ["@isthisvalid/core"]` so Next transpiles it from source; `jest.config.ts` maps `@isthisvalid/core/*` straight to `packages/core/src/*.ts`, bypassing the workspace symlink for the test runner.
+- **`apps/web`** (this Next.js app): `src/lib/<name>.ts` is now a one-line re-export shim — `export * from "@isthisvalid/core/<name>";` — so every existing import (`@/lib/email-validator`, all 627 Jest tests, every API route) is untouched. `next.config.ts` sets `transpilePackages: ["@isthisvalid/core"]` so Next transpiles it from source; `jest.config.ts` maps `@isthisvalid/core/*` straight to `packages/core/src/*.ts`, bypassing the workspace symlink for the test runner.
 - **`apps/mobile`**: imports `@isthisvalid/core/*` directly (e.g. `@isthisvalid/core/email-validator`) for both types (parsing `/api/*` JSON responses) and the local/instant-feedback phase (e.g. `validateEmailLocal` runs on-device before the network call, mirroring the web app's progressive-enrichment pattern).
 
 The one cross-file fix this required: `email-validator.ts` used to import `SmtpVerifyResult` from the server-only `smtp-provider.ts`. That's backwards for a shared package (it would make `packages/core` depend on app-only code), so `SmtpVerifyResult` is now defined in `packages/core/src/email-validator.ts`, and `src/lib/smtp-provider.ts` imports it from there instead.
@@ -666,8 +670,9 @@ Root ESLint (`eslint.config.mjs`) ignores `apps/mobile/**` — its Next-tuned ru
 | Variable                               | Required | Description                                                                                                             |
 | -------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY`                    | Yes      | Anthropic API key — powers the Text / SMS scam detector                                                                 |
-| `ANTHROPIC_MODEL`                      | No       | Claude model to use (default: `claude-sonnet-4-20250514`; use `claude-haiku-4-5-20251001` for cheaper dev testing)      |
-| `ANTHROPIC_MAX_TOKENS`                 | No       | Max output tokens for Claude (default: `1024`; set lower e.g. `300` to reduce cost during testing)                      |
+| `ANTHROPIC_MODEL`                      | No       | Claude model to use (default: `claude-haiku-5-5`; e.g. `claude-sonnet-5-6` for a larger model)                          |
+| `ANTHROPIC_MAX_TOKENS`                 | No       | Max output tokens for Claude, including thinking (default: `2048`; low values cut answers off)                          |
+| `ANTHROPIC_EFFORT`                     | No       | Thinking effort: `low`, `medium`, `high` or `max`. Not sent when unset; unsupported on Haiku 4.5                        |
 | `UPSTASH_REDIS_REST_URL`               | Yes      | Upstash Redis URL — rate limiting (20 req/min) + result caches (SMTP 7d, phone 30d, text 24h)                           |
 | `UPSTASH_REDIS_REST_TOKEN`             | Yes      | Upstash Redis token — required alongside the URL above                                                                  |
 | `GOOGLE_SAFE_BROWSING_API_KEY`         | No       | Google Safe Browsing v4 JSON REST key — enables malware/phishing lookup on URL tool                                     |

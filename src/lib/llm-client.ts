@@ -7,14 +7,21 @@
  */
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 
-// Model and token cap are overridable via env vars so you can switch to a
-// cheaper/faster model (e.g. Haiku 4.5) or reduce tokens in dev without a code change.
-//   ANTHROPIC_MODEL      — defaults to claude-sonnet-4-20250514
-//   ANTHROPIC_MAX_TOKENS — defaults to 1024
-const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-20250514";
+// Model, token cap and effort are overridable via env vars so you can switch
+// models without a code change.
+//   ANTHROPIC_MODEL      — defaults to claude-haiku-5-5
+//   ANTHROPIC_MAX_TOKENS — defaults to 2048. Thinking counts toward this cap on
+//                          Claude 5.x, so a low value can cut the answer off.
+//   ANTHROPIC_EFFORT     — low | medium | high | max. Not sent when unset, because
+//                          older models (e.g. Haiku 4.5) don't support it.
+const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-haiku-5-5";
 const ENV_MAX_TOKENS = process.env.ANTHROPIC_MAX_TOKENS
   ? parseInt(process.env.ANTHROPIC_MAX_TOKENS, 10)
   : null;
+const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
+const ENV_EFFORT = EFFORT_LEVELS.find(
+  (level) => level === process.env.ANTHROPIC_EFFORT,
+);
 
 const key = process.env.ANTHROPIC_API_KEY;
 let _client: Anthropic | null = null;
@@ -31,12 +38,13 @@ const RETRY_BASE_MS = 1_000; // 1 s → 2 s → 4 s
  * Call Claude with a system prompt and user message.
  * Returns the raw text response, or null if the client is not configured.
  * Automatically retries up to 3 times on 529 Overloaded errors.
- * Throws on other network / API errors — caller should catch.
+ * Throws on other network / API errors, on a refusal, and when the response
+ * holds no text — caller should catch.
  */
 export async function callClaude(
   system: string,
   userMessage: string,
-  maxTokens = 1024,
+  maxTokens = 2048,
   timeoutMs = 30_000,
 ): Promise<string | null> {
   if (!_client) return null;
@@ -55,13 +63,28 @@ export async function callClaude(
           max_tokens: effectiveMaxTokens,
           system,
           messages: [{ role: "user", content: userMessage }],
+          ...(ENV_EFFORT && { output_config: { effort: ENV_EFFORT } }),
         },
         { signal: AbortSignal.timeout(timeoutMs) },
       );
 
-      const block = response.content[0];
-      if (block.type !== "text") return null;
-      return block.text.trim();
+      // Claude 5.x thinks by default, so a thinking block can come before the
+      // answer — select by type, never by position.
+      const text = response.content
+        .find((block) => block.type === "text")
+        ?.text.trim();
+
+      if (response.stop_reason === "refusal" || !text) {
+        throw new Error(
+          `Claude returned no usable text (stop_reason: ${response.stop_reason})`,
+        );
+      }
+      if (response.stop_reason === "max_tokens") {
+        console.warn(
+          `[llm-client] Response cut off at ${effectiveMaxTokens} tokens — raise ANTHROPIC_MAX_TOKENS`,
+        );
+      }
+      return text;
     } catch (err) {
       lastError = err;
 
@@ -94,7 +117,7 @@ export function isLlmConfigured(): boolean {
 /**
  * Derives a human-readable display label from the active model string.
  * Examples:
- *   claude-sonnet-4-20250514   → "Claude Sonnet 4"
+ *   claude-haiku-5-5           → "Claude Haiku 5.5"
  *   claude-3-5-haiku-20241022  → "Claude 3.5 Haiku"
  *   claude-3-5-sonnet-20241022 → "Claude 3.5 Sonnet"
  */
