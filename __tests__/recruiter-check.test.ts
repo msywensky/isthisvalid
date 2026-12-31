@@ -191,7 +191,7 @@ describe("buildRecruiterResult", () => {
     expect(r).toMatchObject({ riskScore: 0, cautionLevel: "low", flags: [] });
     expect(r.summary).toContain("doesn't prove");
     expect(r.nextSteps).toHaveLength(1);
-    expect(r.nextSteps[0]).toContain("careers page");
+    expect(r.nextSteps[0]).toContain("confirm the role");
   });
 
   test.each<[number, string, RecruiterFlagId[]]>([
@@ -205,11 +205,38 @@ describe("buildRecruiterResult", () => {
     expect([r.riskScore, r.cautionLevel]).toEqual([score, level]);
   });
 
-  test("an independent recruiter on Gmail running a confidential search stays low", () => {
+  test("no named firm only counts when the address doesn't identify the sender", () => {
+    const score = (...ids: RecruiterFlagId[]) => {
+      const r = buildRecruiterResult({ findings: found(...ids) });
+      return [r.riskScore, r.cautionLevel];
+    };
+    expect(score("free_email_provider")).toEqual([10, "low"]);
+    // From a work address, the domain already says who they work for.
+    expect(score("no_affiliation_given")).toEqual([0, "low"]);
+    expect(score("free_email_provider", "no_affiliation_given")).toEqual([
+      30,
+      "moderate",
+    ]);
+    expect(score("disposable_sender", "no_affiliation_given")).toEqual([
+      60,
+      "high",
+    ]);
+  });
+
+  test("a free email address suggests confirming through LinkedIn", () => {
+    const r = buildRecruiterResult({ findings: found("free_email_provider") });
+    // Not through a link from the sender, who could point to the real person.
+    expect(r.nextSteps[0]).toMatch(/LinkedIn profile, find it yourself/);
+  });
+
+  test("a missing affiliation is about the recruiter's firm, not the client", () => {
     const r = buildRecruiterResult({
-      findings: found("free_email_provider", "no_company_details"),
+      findings: found("no_affiliation_given", "free_email_provider"),
     });
-    expect(r.cautionLevel).toBe("low");
+    expect(r.flags[0].title).toBe("Doesn't say who they work for");
+    expect(r.nextSteps[0]).toContain("recruiting firm");
+    // Agency recruiters rarely name the client, so no step may depend on it.
+    expect(r.nextSteps.join(" ")).not.toMatch(/company name|requisition/i);
   });
 
   test("a domain mismatch isn't counted on top of a free or lookalike domain", () => {
@@ -238,14 +265,15 @@ describe("buildRecruiterResult", () => {
     expect(r.flags[0].id).toBe("payment_or_check_request");
     expect(r.nextSteps).toHaveLength(4);
     expect(new Set(r.nextSteps).size).toBe(4);
-    expect(r.nextSteps.at(-1)).toContain("careers page");
+    expect(r.nextSteps.at(-1)).toContain("confirm the role");
   });
 
   test("our own wording never accuses anyone", () => {
     const ids = Object.keys(RECRUITER_FLAGS) as RecruiterFlagId[];
     const copy = ids.flatMap((id) => {
       const r = buildRecruiterResult({ findings: found(id) });
-      return [r.summary, r.flags[0].title, ...r.nextSteps];
+      const { title, nextStep } = RECRUITER_FLAGS[id];
+      return [title, nextStep, r.summary, ...r.nextSteps];
     });
     expect(copy.join(" ")).not.toMatch(/scam|fraud|fake/i);
   });

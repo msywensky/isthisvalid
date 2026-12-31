@@ -65,7 +65,7 @@ Signals:
 - "company_domain_mismatch": the sender says they work directly for a named company, and the email domain clearly isn't that company's. Outside agencies recruiting for a client are normal and do not count. If you are unsure what domain the company uses, do not report this.
 - "refuses_phone_call": declines or dodges a request for a call. Simply not offering one does not count.
 - "urgency_or_pressure": pushes for a very fast reply or threatens the chance will be lost. An ordinary deadline or start date does not count.
-- "no_company_details": names neither the hiring company nor the recruiter's own agency. A confidential search by a named agency does not count.
+- "no_affiliation_given": nothing in the message, including the signature, says who the sender works for: no recruiting agency or search firm of their own, no employer, and no statement that they recruit independently. Check every message for this. "I'm running a search" or "my client" with no firm named still counts. Judge only the sender's side: recruiters normally keep the client's name private at first, so that is never a signal and the reason must not mention it.
 - "ai_template_artifacts": unfilled placeholders, contradictory names or dates, or salaries added together. Polished or generic writing does not count.
 
 Rules:

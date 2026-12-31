@@ -64,7 +64,7 @@ result — it creates orphan formatting diffs.
 | @upstash/ratelimit | 2.0.8     | Serverless rate limiting (sliding + fixed window)   |
 | @upstash/redis     | 1.36.2    | Redis client (REST-based, works in Edge/serverless) |
 | @anthropic-ai/sdk  | 0.78.0    | Anthropic Claude API wrapper                        |
-| Jest + ts-jest     | 30.x      | Unit testing (698 tests, all pass)                  |
+| Jest + ts-jest     | 30.x      | Unit testing (700 tests, all pass)                  |
 | Prettier + husky   | 3.x / 9.x | Code formatting enforced via pre-commit hook        |
 
 ---

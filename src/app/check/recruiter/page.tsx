@@ -41,11 +41,6 @@ const EXAMPLE_RESULT = buildRecruiterResult({
       reason: "It gives you one day to respond.",
       quote: "please reply within 24 hours",
     },
-    {
-      id: "no_company_details",
-      reason: "It names neither the employer nor a recruiting agency.",
-      quote: "a leading pharma company",
-    },
   ],
 });
 

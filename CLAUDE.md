@@ -17,7 +17,7 @@ A free, no-signup verification hub for email validation, URL safety checking, SM
 ```bash
 npm run dev                    # Start dev server at http://localhost:3000
 npm run build                  # Production build (type-check + static generation)
-npm test                       # Run all Jest suites (698 tests)
+npm test                       # Run all Jest suites (700 tests)
 npx jest __tests__/email-validator.test.ts  # Single test file
 npx jest -t "typosquat"       # Tests matching a pattern
 npm run test:coverage         # Generate coverage report (→ coverage/)
@@ -222,6 +222,7 @@ Checks a recruiter's email or job offer: who sent it, and what the message asks 
 - **Nothing submitted is stored or logged.** No Redis cache, and never log the request or Claude's reply (it quotes the message). The route test checks the logs after every case. The Privacy Policy promises this.
 - **Only the sender's domain goes to Claude**, never the full address.
 - **Describe the message, never the person.** Our own copy must not say "scam", "fraud" or "fake" (regression-tested), and the prompt bans those words in reasons.
+- **An unnamed client is never a signal.** Agency recruiters normally hold it back. `no_affiliation_given` is only about the sender not saying who _they_ work for, and no next step may depend on knowing the client. It only counts with `free_email_provider` (together: moderate) or `disposable_sender`; any other domain already identifies the sender, and short notes from a work address often don't repeat it.
 - **Low must never read as safe**: the card uses neutral zinc, not green, and the summary says it doesn't prove the message is genuine.
 - **A failed lookup is `null` → listed in `unchecked`, never scored.**
 - `cleanClaudeFlags` drops unknown ids, ids that code owns (`setBy: "code"`), duplicates, and quotes that aren't in the message.
@@ -312,7 +313,7 @@ Model, token cap and effort are overridable via `ANTHROPIC_MODEL`, `ANTHROPIC_MA
 
 All tests are pure unit tests—no network, no Redis, no filesystem. Jest mocks external dependencies.
 
-**Test coverage:** 698 tests (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 39 recruiter-check + 27 image-route + 22 recruiter-route + 36 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
+**Test coverage:** 700 tests (161 email + 113 URL + 71 phone + 52 input-router + 50 text + 46 image-debunker + 41 recruiter-check + 27 image-route + 22 recruiter-route + 36 share-text + 17 result-verdict + 17 share-route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
 
 Jest runs with `testEnvironment: "node"` and **no jsdom**, so component tests are not possible. Keep logic worth testing in pure libs (`input-router.ts`, `qr-content.ts`, the validators) rather than in hooks or components.
 

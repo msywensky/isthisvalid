@@ -199,7 +199,7 @@ npm run test -- --watch   # Watch mode
 npm run test -- --coverage  # With coverage report
 ```
 
-**Current:** 698/698 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 50 text debunker + 46 image debunker + 39 recruiter-check + 27 image route + 22 recruiter route + 36 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
+**Current:** 700/700 tests passing (161 email + 113 URL + 71 phone + 52 input-router + 50 text debunker + 46 image debunker + 41 recruiter-check + 27 image route + 22 recruiter route + 36 share-text + 17 result-verdict + 17 share route + 16 qr-content + 15 smtp-cache + 12 llm-client + 4 domain-lookup)
 
 ### Production Build
 
@@ -262,7 +262,7 @@ src/
 │       image-debunker.ts, recruiter-check.ts, input-router.ts, qr-content.ts,
 │       result-card-variant.ts # shims
 ├── hooks/                  # useQrScanner, useSmartCheck
-└── __tests__/              # Jest unit tests (698)
+└── __tests__/              # Jest unit tests (700)
 
 public/
 ├── manifest.json           # PWA manifest (text-only share target)
